@@ -15,9 +15,9 @@ if st.session_state.get('id_joueur') is not None:
     except AccessDenied:
         st.session_state.clear()
         st.warning('Accès au compte retiré / Account access revoked.')
-if 'translations_selected' in st.session_state:
-    st.session_state.translations_selected = st.session_state.translations_selected
-english=st.session_state.get('translations_selected')=='English'
+# Keep the language across pages, including when the import radio has never rendered.
+st.session_state.translations_selected = st.session_state.get('translations_selected', 'Français')
+english = st.session_state.translations_selected == 'English'
 def tr(fr,en): return en if english else fr
 st.session_state.langue=json.loads(Path('langue/en.json' if english else 'langue/fr.json').read_text(encoding='utf-8'))
 st.session_state.category_selected=list(coef_set)
