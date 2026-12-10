@@ -10,6 +10,13 @@ PAGES=['general','optimisation','stats_runes','inventaire_artefact','top_artefac
 def check(at):
     assert not at.exception, [error.message for error in at.exception]
 
+def test_artifact_calculator_opens_in_fresh_session(monkeypatch):
+    monkeypatch.chdir(ROOT)
+    at = AppTest.from_file(str(ROOT / 'scoring_runage.py'), default_timeout=30)
+    at.switch_page('pages_streamlit/calculator_arte.py').run()
+    check(at)
+    assert 'REDUCTION SUR FEU' in at.selectbox(key='calc_arte_substat_arte1').options
+
 def seeded(export,language='Français'):
     at=AppTest.from_file(str(ROOT/'scoring_runage.py'),default_timeout=30)
     state={}
