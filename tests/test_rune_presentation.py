@@ -89,7 +89,8 @@ def test_build_images_task_identity_and_removed_accuracy(engine, export, monkeyp
     equipped = export['runes'][:6]
     export['runes'] = export['runes'][6:]
     for rune in equipped: rune['occupied_id'] = 987
-    export['unit_list'] = [dict(unit_id=987, unit_master_id=123, runes=equipped, artifacts=[])]
+    export['unit_list'] = [dict(unit_id=987, unit_master_id=123, runes=equipped, artifacts=[],
+                                atk=1500, spd=103, con=700)]
     reference = pd.DataFrame([dict(com2us_id=123, name='Leo')])
     result = analyse_export(validate_export(export), reference)
     metadata, _ = persist_analysis(result, '06/10/2026')
@@ -109,6 +110,11 @@ def test_build_images_task_identity_and_removed_accuracy(engine, export, monkeyp
     app.switch_page('pages_streamlit/build_manager.py').run()
     assert not app.exception
     assert len(app.image) >= 6
+    stats = app.dataframe[0].value.set_index('Statistique' if language == 'Français' else 'Stat')
+    attack = stats.loc['ATQ' if language == 'Français' else 'ATK']
+    assert attack['Runes %'] == '+83%' and attack.Total == '2905'  # 1500 + 83% + 160
+    assert stats.loc['SPD', 'Total'] == '341'
+    assert stats.loc['DEF', 'Total'] == '—'
     assert [app.selectbox(key=f'build_manager_slot_{slot}').value for slot in range(1,7)] == [r['rune_id'] for r in equipped]
     app.switch_page('pages_streamlit/todolist.py').run()
     assert not app.exception

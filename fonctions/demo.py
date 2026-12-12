@@ -22,7 +22,9 @@ def demo_export():
         artifact = dict(rid=7000+i, type=1, attribute=i, occupied_id=i, unit_style=0, level=15,
                         pri_effect=[100, 1500], sec_effects=[[218, 1], [300, 10+i], [306, 12], [206, 11]])
         data['unit_list'].append({'unit_id': i, 'unit_master_id': 90000+i, 'class': 6,
-                                  'unit_level': 40, 'spd': 100, 'runes': equipped, 'artifacts': [artifact]})
+                                  'unit_level': 40, 'spd': 100 if i == 1 else 103, 'con': 680,
+                                  'atk': 825, 'def': 615, 'critical_rate': 15, 'critical_damage': 50,
+                                  'resist': 15, 'accuracy': 0, 'runes': equipped, 'artifacts': [artifact]})
     data['artifacts'] = [
         dict(rid=7010+i, type=2, attribute=0, occupied_id=0, unit_style=i, level=15,
              pri_effect=[101, 100], sec_effects=[[400, 10+i], [404, 9], [407, 10], [219, 12]])

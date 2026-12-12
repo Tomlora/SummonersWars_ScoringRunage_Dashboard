@@ -12,6 +12,7 @@ import streamlit as st
 from fonctions.gestion_bdd import lire_bdd_perso, requete_perso_bdd
 from fonctions.visuel import css, page_header, section_header
 from fonctions.rune_visual import show_rune, rune_label
+from fonctions.monster_stats import monster_stats, STAT_SETS
 
 
 css()
@@ -247,19 +248,38 @@ def _rune_details(row: pd.Series | None) -> str:
     return " · ".join(substats) or _tr("Aucune sous-statistique", "No substats")
 
 
-def _render_summary(rows: pd.DataFrame, monster_name: str) -> None:
+def _render_summary(rows: pd.DataFrame, monster_name: str, unit: dict) -> None:
     section_header(
-        _tr("Résumé du combo", "Combo summary"),
-        _tr("Les valeurs affichées correspondent aux bonus des six runes.", "Displayed values are bonuses from the six runes."),
+        _tr("Statistiques du monstre", "Monster stats"),
+        _tr("Base du monstre, runes sélectionnées et bonus de sets actifs. Hors artéfacts et bonus de combat.",
+            "Monster base stats, selected runes and active set bonuses. Excludes artifacts and combat bonuses."),
     )
-    totals = _stat_totals(rows)
-    primary_stats = ["SPD", "HP%", "ATQ%", "DEF%", "CRIT", "DCC"]
-    metrics = st.columns(6)
-    for column, stat in zip(metrics, primary_stats):
-        value = totals.get(stat, 0)
-        suffix = "" if stat == "SPD" else "%"
-        formatted = int(value) if float(value).is_integer() else round(value, 1)
-        column.metric(stat, f"+{formatted}{suffix}")
+    stats = monster_stats(unit, _stat_totals(rows), rows['Set'])
+    labels = {'HP': _tr('PV', 'HP'), 'ATQ': _tr('ATQ', 'ATK'), 'DCC': _tr('DCC', 'CDMG')}
+    details = []
+    for stat, values in stats.items():
+        name = labels.get(stat, stat)
+        suffix = '%' if stat in ('CRIT', 'DCC', 'RES', 'ACC') else ''
+        base, gain, total = values['base'], values['gain'], values['total']
+        bonus = values['set_bonus']
+        details.append({
+            _tr('Statistique', 'Stat'): name,
+            'Base': f'{base}{suffix}' if base is not None else '—',
+            _tr('Runes fixes', 'Flat runes'): f"+{values['flat']}{suffix}",
+            'Runes %': f"+{values['percent']}%" if stat in ('HP', 'ATQ', 'DEF') else '—',
+            _tr('Bonus de set', 'Set bonus'): f'{STAT_SETS[stat][0]} +{bonus}%' if bonus else '—',
+            'Gain': f'+{gain}{suffix}' if gain is not None else '—',
+            'Total': f'{total}{suffix}' if total is not None else '—',
+        })
+    for column, stat in zip(st.columns(4), ('HP', 'ATQ', 'DEF', 'SPD')):
+        values = stats[stat]
+        total, gain = values['total'], values['gain']
+        column.metric(labels.get(stat, stat), str(total) if total is not None else '—',
+                      f"+{gain}" if gain is not None else None, delta_arrow='off')
+    st.dataframe(pd.DataFrame(details), hide_index=True, width='stretch', height='content')
+    if any(v['base'] is None for v in stats.values()):
+        st.caption(_tr("Si une valeur de base manque dans l’export, le total reste vide.",
+                       "Totals are left blank when a base stat is missing from the export."))
 
     set_counts = Counter(rows["Set"].astype(str))
     set_text = " · ".join(f"{name} ×{count}" for name, count in set_counts.items()) or "—"
@@ -430,7 +450,8 @@ def build_manager_page() -> None:
                         show_rune(data_class, int(selected))
 
     rows = _selected_rows(catalog, selected_ids)
-    _render_summary(rows, monster_name)
+    unit = next(u for u in st.session_state.data_json['unit_list'] if int(u['unit_id']) == selected_unit)
+    _render_summary(rows, monster_name, unit)
 
     section_header(
         _tr("3. Sauvegarder le build", "3. Save the scenario"),

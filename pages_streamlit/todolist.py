@@ -60,21 +60,20 @@ if only:
     data=data[data.fait|data.notes.ne('')|data.stat_to_replace.ne('')|data.stat_objectif.ne('')]
 if statuses:
     data['tracking'] = [task_label(statuses.get(i)) for i in data.index]
-with st.expander(tr('Filtres avancés sur les statistiques','Advanced stat filters')):
-    if st.toggle(tr('Activer les filtres avancés','Enable advanced filters'),key='ui_task_advanced'):
-        from fonctions.visualisation import filter_dataframe
-        fields={'rune_set':'Set','rune_slot':'Slot','stars':tr('Étoiles','Stars'),'level':tr('Niveau','Level'),
-                'efficiency':tr('Efficience (%)','Efficiency (%)'),'main_type':tr('Principale','Main stat'),
-                'main_value':tr('Valeur principale','Main value'),'innate_type':tr('Innée','Innate stat'),
-                'innate_value':tr('Valeur innée','Innate value')}
-        for i,sub in enumerate(('first','second','third','fourth'),1):
-            fields[sub+'_sub']=tr('Sous-statistique ','Substat ')+str(i)
-            fields[sub+'_sub_value_total']=tr('Total sous-statistique ','Substat total ')+str(i)
-        stats=runes.data.loc[data.index,list(fields)].copy()
-        for column in ['main_type','innate_type','first_sub','second_sub','third_sub','fourth_sub']:
-            stats[column]=stats[column].map(lambda value:runes.property.get(value,value))
-        filtered=filter_dataframe(stats.rename(columns=fields),key='task_advanced_query')
-        data=data.loc[filtered.index]
+with st.expander(tr('Filtrer les runes par statistique','Filter runes by stat')):
+    from fonctions.visualisation import filter_dataframe
+    fields={'rune_set':'Set','rune_slot':'Slot','stars':tr('Étoiles','Stars'),'level':tr('Niveau','Level'),
+            'efficiency':tr('Efficience (%)','Efficiency (%)'),'main_type':tr('Principale','Main stat'),
+            'main_value':tr('Valeur principale','Main value'),'innate_type':tr('Innée','Innate stat'),
+            'innate_value':tr('Valeur innée','Innate value')}
+    for i,sub in enumerate(('first','second','third','fourth'),1):
+        fields[sub+'_sub']=tr('Sous-statistique ','Substat ')+str(i)
+        fields[sub+'_sub_value_total']=tr('Total sous-statistique ','Substat total ')+str(i)
+    stats=runes.data.loc[data.index,list(fields)].copy()
+    for column in ['main_type','innate_type','first_sub','second_sub','third_sub','fourth_sub']:
+        stats[column]=stats[column].map(lambda value:runes.property.get(value,value))
+    filtered=filter_dataframe(stats.rename(columns=fields),key='task_advanced_query',container=False)
+    data=data.loc[filtered.index]
 if data.empty:
     st.info(tr('Aucune rune pour cette sélection. Effacez la recherche ou les filtres.','No runes match. Clear the search or filters.'))
 else:

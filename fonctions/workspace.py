@@ -5,6 +5,7 @@ from copy import deepcopy
 from sqlalchemy import text, inspect
 from fonctions.access import require_user
 from fonctions.gestion_bdd import connection, transaction
+from fonctions.monster_stats import FOUR_PIECE, TWO_PIECE
 
 PREFIXES = ('optimisation_filter_', 'optimisation_min_', 'optimisation_display',
             'optimisation_show_', 'optimisation_substat_', 'plan_')
@@ -36,8 +37,8 @@ def settings(value=None):
                'optimisation_display_limit':{50,100,200,400},
                'plan_sort':{'gain','slot','set'},
                'plan_objective':{'efficiency','speed','score'},
-               'plan_primary':{'Swift','Violent','Despair','Fatal','Rage','Vampire'},
-               'plan_secondary':{'any','Will','Focus','Energy','Guard','Blade','Endure','Nemesis','Shield','Revenge','Destroy','Tolerance'}}
+               'plan_primary':{'any', *FOUR_PIECE},
+               'plan_secondary':{'any', *TWO_PIECE}}
         lists={'optimisation_filter_sets','optimisation_filter_actions','optimisation_displayed_substats','optimisation_filtered_substats','plan_sets'}
         booleans={'optimisation_filter_equipped','optimisation_show_substats','plan_slot2',
                   'optimisation_filter_stock','optimisation_filter_near','optimisation_show_details'}
@@ -53,8 +54,8 @@ def settings(value=None):
                     valid=set(v)<={'reappraisal','gem','legendary_grind','hero_grind','review'}
             elif k in booleans:
                 valid=type(v) is bool
-            elif k in ('plan_speed','plan_accuracy','optimisation_filter_gain') or k.startswith('optimisation_min_'):
-                maximum={'plan_speed':400,'plan_accuracy':300}.get(k,100000)
+            elif k in ('plan_speed','plan_total_speed','plan_accuracy','optimisation_filter_gain') or k.startswith('optimisation_min_'):
+                maximum={'plan_speed':400,'plan_total_speed':1000,'plan_accuracy':300}.get(k,100000)
                 valid=type(v) in (int,float) and math.isfinite(v) and 0<=v<=maximum
                 if k!='optimisation_filter_gain':
                     valid=valid and type(v) is int

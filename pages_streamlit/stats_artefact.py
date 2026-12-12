@@ -1,6 +1,6 @@
 
 import streamlit as st
-from fonctions.visualisation import filter_dataframe
+from fonctions.visualisation import filter_dataframe, filter_labels
 from fonctions.artefact import dataframe_replace_to_english
 import pandas as pd
 from streamlit_extras.colored_header import colored_header
@@ -118,9 +118,9 @@ def grind_arte():
         )
     
     
-    df_filter = filter_dataframe(st.session_state.data_arte.df_max)
+    df_filter = filter_dataframe(st.session_state.data_arte.df_max, key='artifact_max')
     
-    st.dataframe(df_filter)
+    st.dataframe(df_filter, column_config=filter_labels(df_filter.columns))
     
     tab1, tab2, tab3, tab4 = st.tabs(['Type', 'Attribut', 'Substat', st.session_state.langue["mot-cle"]])
 

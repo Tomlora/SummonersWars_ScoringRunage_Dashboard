@@ -1,14 +1,8 @@
 from fonctions.gestion_bdd import lire_bdd, lire_bdd_perso
 import pandas as pd
 import plotly.express as px
-from fonctions.streamlit_filter_tree import condition_tree, config_from_dataframe
-
-from pandas.api.types import (
-    is_categorical_dtype,
-    is_datetime64_any_dtype,
-    is_numeric_dtype,
-    is_object_dtype,
-)
+from fonctions.journey import tr
+from pandas.api.types import is_bool_dtype, is_integer_dtype, is_numeric_dtype
 
 import streamlit as st
 
@@ -146,108 +140,88 @@ def plotline_evol_rune_visu(df, color='Set', text=None):
     return fig
 
 
-# def filter_dataframe(df: pd.DataFrame, key='key', nunique:int=50, type_number='float', disabled=False) -> pd.DataFrame:
-#     """
-#     Adds a UI on top of a dataframe to let viewers filter columns
+def filter_labels(columns):
+    names = {
+        'efficience': tr('Efficience (%)', 'Efficiency (%)'),
+        'efficiency': tr('Efficience (%)', 'Efficiency (%)'),
+        'Attribut': tr('Attribut', 'Attribute'), 'Equipé': tr('Équipé sur', 'Equipped on'),
+        'main_type': tr('Statistique principale', 'Main stat'), 'level': tr('Niveau', 'Level'),
+        'substat': tr('Sous-statistique', 'Substat'), 'max_value': tr('Maximum', 'Maximum'),
+        'arte_type': 'Type', 'arte_attribut': tr('Attribut', 'Attribute'),
+    }
+    for i, sub in enumerate(('first_sub', 'second_sub', 'third_sub', 'fourth_sub'), 1):
+        names[sub] = tr(f'Sous-statistique {i}', f'Substat {i}')
+        names[sub + '_value'] = tr(f'Valeur de la sous-statistique {i}', f'Substat {i} value')
+    return {col: names.get(col, str(col).replace('_', ' ')) for col in columns}
 
-#     Args:
-#         df (pd.DataFrame): Original dataframe
-#         disabled = Coché ou non par défault
 
-#     Returns:
-#         pd.DataFrame: Filtered dataframe
-#     """
-#     modify = st.checkbox(st.session_state.langue['add_filters'], key=key, value=disabled)
+def _clear_simple_filters(prefix):
+    for name in list(st.session_state):
+        if name.startswith(prefix):
+            del st.session_state[name]
 
-#     if not modify:
-#         return df
 
-#     df = df.copy()
-    
+def _simple_filters(df, key, field_picker):
+    prefix = f'simple_filters_{key}_'
+    labels = filter_labels(df.columns)
+    fields = field_picker.multiselect(tr('Filtrer par', 'Filter by'), list(labels), format_func=labels.get,
+                                      placeholder=tr('Choisissez un ou plusieurs critères', 'Choose one or more criteria'),
+                                      key=prefix + 'fields')
+    if not fields:
+        return df
+    mask = pd.Series(True, index=df.index)
+    for field in fields:
+        column, label = df[field], labels[field]
+        widget = prefix + str(field)
+        if is_numeric_dtype(column) and not is_bool_dtype(column) and field not in ('Slot', 'Étoiles', 'Stars'):
+            left, right = st.columns(2)
+            step = 1 if is_integer_dtype(column) else 0.1
+            low = left.number_input(f'{label} · minimum', value=None, step=step, key=widget + '_min',
+                                    placeholder=tr('Sans minimum', 'No minimum'))
+            high = right.number_input(f'{label} · maximum', value=None, step=step, key=widget + '_max',
+                                      placeholder=tr('Sans maximum', 'No maximum'))
+            if low is not None:
+                mask &= column.ge(low).fillna(False)
+            if high is not None:
+                mask &= column.le(high).fillna(False)
+            if low is not None and high is not None and low > high:
+                st.warning(tr(f'{label} — le minimum dépasse le maximum.',
+                              f'{label} — minimum exceeds maximum.'))
+        else:
+            values = column.astype('string')
+            choices = sorted(values.dropna().unique().tolist(), key=str.casefold)
+            if len(choices) > 200:
+                term = st.text_input(label, placeholder=tr('Contient…', 'Contains…'), key=widget).strip()
+                if term:
+                    mask &= values.str.contains(term, regex=False, case=False, na=False)
+            else:
+                selected = st.multiselect(label, choices, placeholder=tr('Toutes les valeurs', 'All values'),
+                                          key=widget)
+                if selected:
+                    mask &= values.isin(selected)
+    result = df.loc[mask]
+    count, clear = st.columns([3, 1], vertical_alignment='center')
+    count.caption(tr(f'Résultats affichés · {len(result)} sur {len(df)}', f'Showing {len(result)} of {len(df)} results'))
+    clear.button(tr('Tout effacer', 'Clear all'), key=prefix + 'clear', width='stretch',
+                 on_click=_clear_simple_filters, args=(prefix,))
+    return result
 
-#     # Try to convert datetimes into a standard format (datetime, no timezone)
-#     for col in df.columns:
-#         if is_object_dtype(df[col]) and key != 'df_count' and key != 'timelapse':
-#             try:
-#                 df[col] = pd.to_datetime(df[col])
-#             except Exception:
-#                 pass
 
-#         if is_datetime64_any_dtype(df[col]):
-#             df[col] = df[col].dt.tz_localize(None)
-
-#     modification_container = st.container()
-
-#     with modification_container:
-#         to_filter_columns = st.multiselect(st.session_state.langue['filters_data'], df.columns)
-#         for column in to_filter_columns:
-#             left, right = st.columns((1, 20))
-#             # Treat columns with < 10 unique values as categorical
-#             if is_categorical_dtype(df[column]) and df[column].nunique() < nunique:
-#                 left.write("↳")
-#                 user_cat_input = right.multiselect(
-#                     f"{column} -> {st.session_state.langue['valeur_filter']}",
-#                     df[column].unique(),
-#                     default=list(df[column].unique()),
-#                 )
-#                 df = df[df[column].isin(user_cat_input)]
-#             elif is_numeric_dtype(df[column]):
-#                 if type_number == 'float':
-#                     left.write("↳")
-#                     _min = float(df[column].min())
-#                     _max = float(df[column].max())
-#                     step = (_max - _min) / 100
-#                 elif type_number == 'int':
-#                     left.write("↳")
-#                     _min = int(df[column].min())
-#                     _max = int(df[column].max())
-#                     step = 1
-#                 user_num_input = right.slider(
-#                     f"{column} -> {st.session_state.langue['valeur_filter']}",
-#                     min_value=_min,
-#                     max_value=_max,
-#                     value=(_min, _max),
-#                     step=step,
-#                 )
-#                 df = df[df[column].between(*user_num_input)]
-#             elif is_datetime64_any_dtype(df[column]):
-#                 left.write("↳")
-#                 user_date_input = right.date_input(
-#                     f"{column} -> {st.session_state.langue['valeur_filter']}",
-#                     value=(
-#                         df[column].min(),
-#                         df[column].max(),
-#                     ),
-#                 )
-#                 if len(user_date_input) == 2:
-#                     user_date_input = tuple(
-#                         map(pd.to_datetime, user_date_input))
-#                     start_date, end_date = user_date_input
-#                     df = df.loc[df[column].between(start_date, end_date)]
-#             else:
-#                 left.write("↳")
-#                 user_text_input = right.text_input(
-#                     f"{column} -> {st.session_state.langue['mot_ou_partie']}",
-#                 )
-#                 if user_text_input:
-#                     df = df[df[column].astype(
-#                         str).str.contains(user_text_input)]
-
-#     return df
-
-def filter_dataframe(df: pd.DataFrame, key='key', nunique:int=50, type_number='float', disabled=False, container=True) -> pd.DataFrame:
-    config = config_from_dataframe(df)
-      
-    if container:  
-        with st.container(border=True):
-            st.subheader(st.session_state.langue['filter'])
-            query_string = condition_tree(config, placeholder=st.session_state.langue['no_filter'], min_height=100, key=key)
-    else:
-        st.subheader(st.session_state.langue['filter'])
-        query_string = condition_tree(config, placeholder=st.session_state.langue['no_filter'], min_height=100, key=key)       
-        
-    
-    return df.query(query_string)
+def filter_dataframe(df: pd.DataFrame, key='key', nunique=50, type_number='float',
+                     disabled=False, container=True) -> pd.DataFrame:
+    """Start with plain criteria. Keep grouped conditions available on demand."""
+    with st.container(border=container):
+        picker, mode = st.columns([3, 1], vertical_alignment='bottom')
+        advanced = mode.toggle(tr('Mode avancé', 'Advanced mode'), key='advanced_filters_' + key,
+                               help=tr('Pour combiner des groupes de conditions avec « et » ou « ou ».',
+                                       'Combine groups of conditions using “and” or “or”.'))
+        if not advanced:
+            return _simple_filters(df, key, picker)
+        picker.markdown(tr('**Combiner des conditions**', '**Combine conditions**'))
+        from fonctions.streamlit_filter_tree import condition_tree, config_from_dataframe
+        query = condition_tree(config_from_dataframe(df), placeholder=st.session_state.langue['no_filter'],
+                               min_height=100, key=key)
+        return df.query(query)
 
 
 def table_with_images(df: pd.DataFrame, url_columns):
@@ -262,7 +236,3 @@ def table_with_images(df: pd.DataFrame, url_columns):
         df_[column] = df_[column].apply(_path_to_image_html)
 
     return df_.to_html(escape=False)
-
-
-
-    

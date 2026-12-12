@@ -57,8 +57,18 @@ def test_saved_pages(engine,export,monkeypatch):
                 at.selectbox(key='ui_ladder_kind').set_value(choice).run()
                 assert not at.exception,(choice,[e.message for e in at.exception])
         if page=='optimisation_spd':
+            assert 'Libre' in at.selectbox(key='ui_speed_primary').options
+            assert 'Libre' in at.selectbox(key='ui_speed_secondary').options
+            at.selectbox(key='ui_speed_primary').set_value('any').run()
+            assert not at.exception
+            assert '337 SPD' in [m.value for m in at.metric]
             at.selectbox[0].set_value('Swift').run()
             assert not at.exception,[e.message for e in at.exception]
+            assert '337 SPD' in [m.value for m in at.metric]
+            at.selectbox(key='ui_speed_secondary').set_value('Will').run()
+            assert at.session_state['optimisation'][0].rune_set.value_counts()['Will'] == 2
+            at.selectbox(key='ui_speed_secondary').set_value('any').run()
+            assert '337 SPD' in [m.value for m in at.metric]
             assert at.selectbox(key='ui_speed_rune').value in at.session_state['optimisation'][0].id_rune.tolist()
             assert at.image
         if page=='objectif_arte':

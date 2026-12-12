@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from fonctions.analysis import rune_speed, SUBS
+from fonctions.monster_stats import completed_sets, swift_bonus
 from params.coef import coef_set
 
 
@@ -201,22 +202,22 @@ class SearchLimit(ValueError):
 
 
 def constrained_build(data, primary, secondary=None, min_speed=0, min_accuracy=0,
-                      locked=(), slot2_speed=True, max_states=100000):
-    """Maximize actual rune SPD under rune-only minima and set constraints.
+                      locked=(), slot2_speed=True, max_states=100000, *, base_speed=0):
+    """Maximize equipped speed under rune-only minima and set constraints.
 
     Dynamic programming retains max speed for each (set counts, capped accuracy).
     A hard state budget raises explicitly; it never reports false infeasibility.
     """
     data=data.loc[~data.index.isin(locked)].copy()
-    if min_accuracy == 0:
+    if min_accuracy == 0 and not (base_speed and min_speed and not primary):
         from fonctions.analysis import fastest_build
-        build,total=fastest_build(data,primary,secondary,slot2_speed)
+        build,total=fastest_build(data,primary,secondary,slot2_speed,base_speed=base_speed)
         if total is None or total < min_speed:
             return pd.DataFrame(columns=['id_rune','rune_slot','rune_set','spd','acc'])
         build=build.reset_index()
         build['acc']=build.id_rune.map(rune_accuracy(data))
         return build[['id_rune','rune_slot','rune_set','spd','acc']]
-    if secondary:
+    if primary and secondary:
         data=data[data.rune_set.isin([primary,secondary,'Intangible'])]
     data['spd']=rune_speed(data)+data.main_value.where(data.main_type.isin([8,'SPD']),0)
     data['acc']=rune_accuracy(data)
@@ -225,7 +226,6 @@ def constrained_build(data, primary, secondary=None, min_speed=0, min_accuracy=0
         data=data[(data.rune_slot.astype(int)!=2)|data.main_type.isin([8,'SPD'])]
     names=sorted(set(data.rune_set)); positions={name:i for i,name in enumerate(names)}
     states={(tuple(0 for _ in names),0):(0,[])}
-    four={'Fatal','Swift','Rage','Despair','Vampire','Violent'}
     for slot in range(1,7):
         candidates=data[data.rune_slot.astype(int)==slot].sort_values(['spd','acc','id_rune'],ascending=[False,False,True])
         # Per-set Pareto frontier: a slower, no-more-accurate rune cannot help.
@@ -252,13 +252,13 @@ def constrained_build(data, primary, secondary=None, min_speed=0, min_accuracy=0
     for (counts,acc),(speed,rows) in states.items():
         if acc < min_accuracy or speed < min_speed:
             continue
-        counts=dict(zip(names,counts))
-        eligible=[name for name,n in counts.items() if name!='Intangible' and n%(4 if name in four else 2)==(3 if name in four else 1)]
-        completed=eligible[0] if counts.get('Intangible',0)==1 and len(eligible)==1 else None
-        if counts.get(primary,0)+int(completed==primary)<4:
+        active=completed_sets(row['rune_set'] for row in rows)
+        if primary and not active[primary]:
             continue
-        if secondary and counts.get(secondary,0)+int(completed==secondary)<(6 if secondary==primary else 2):
+        if secondary and not active[secondary]:
             continue
+        if active['Swift']:
+            speed += swift_bonus(base_speed)
         if best is None or speed>best[0]:
             best=(speed,rows)
     columns=['id_rune','rune_slot','rune_set','spd','acc']

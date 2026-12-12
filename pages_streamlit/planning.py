@@ -6,6 +6,7 @@ from fonctions.workspace import current_settings, save_current, settings, saved_
 from fonctions.planning import grind_plan, constrained_build, SearchLimit, plan_impacts, simulate_speed
 from fonctions.rune_card import rune_card, selectable_runes
 from fonctions.rune_visual import rune_label, rune_identity
+from fonctions.speed_view import monster_selector, set_selectors, speed_breakdown
 
 english=st.session_state.get('translations_selected')=='English'
 def tr(fr,en): return en if english else fr
@@ -126,9 +127,19 @@ with stock_tab:
         selectable_runes(shown if detailed else shown[compact], ordered_ids, 'ui_plan_rune',
                          height=min(440, 38 + 35 * len(shown)),
                          column_config={gain_column:st.column_config.NumberColumn(format='%.2f')})
-        notes = objectives[objective] + ' · ' + tr(
-            'Allocation gloutonne selon la priorité choisie. Le tri modifie uniquement l’affichage. Les gains sont des maxima aléatoires, sans garantie d’optimum global. Les gemmes sont exclues. Aucune action dans le jeu.',
-            'Greedy allocation by selected priority. Sorting only affects the display. Gains assume best rolls and global optimality is not guaranteed. No gems or in-game changes.')
+        notes = {
+            'efficiency': tr('Le plan commence par les meules qui peuvent apporter le plus d’efficience.',
+                             'The plan starts with the grinds that can add the most efficiency.'),
+            'speed': tr('Le plan commence par les meules qui peuvent apporter le plus de vitesse.',
+                        'The plan starts with the grinds that can add the most speed.'),
+            'score': tr('Le plan privilégie les combinaisons qui rapportent le plus de points de score par meule.',
+                        'The plan prioritises combinations that can earn the most score points per grind.')
+        }[objective] + tr(
+            ' Chaque meule est réservée une seule fois. Changer le tri ne change pas les réservations. '
+            'Les gains supposent les meilleurs jets. Une autre répartition peut donner un meilleur résultat. '
+            'La simulation exclut les gemmes et ne modifie rien dans le jeu.',
+            ' Each grind is reserved once. Sorting does not change reservations. Gains assume the best rolls. '
+            'A different distribution may give better results. The simulation excludes gems and makes no in-game changes.')
         st.download_button(tr('Télécharger le plan Excel','Download Excel plan'),export_workbook({tr('Plan','Plan'):shown.assign(ID=ordered_ids),tr('Stock restant','Remaining stock'):stock,tr('À lire','Read me'):pd.DataFrame({tr('Informations','Information'):[notes]})}),
                            'plan-meulage.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',on_click='ignore',icon='📥')
         with st.expander(tr('Fiche d’une rune','Rune details'),expanded=True):
@@ -146,26 +157,33 @@ with stock_tab:
             st.dataframe(stock,hide_index=True,width='stretch',height='content')
 
 with build_tab:
-    st.caption(tr('Trouvez les six runes les plus rapides pour les sets choisis, parmi vos runes +12 et plus. La vitesse inclut les statistiques principales et innées, mais pas la vitesse du monstre ni les bonus de set, bâtiments ou leader.', 'Find your fastest six runes for the selected sets, using runes at +12 or higher. Speed includes main and innate stats, but excludes monster speed and set, building or leader bonuses.'))
     st.subheader(tr('Les critères de votre build','Your build criteria'))
-    first_set,second_set=st.columns(2)
-    primary=first_set.selectbox(tr('Set de 4','Four-piece set'),['Swift','Violent','Despair','Fatal','Rage','Vampire'],key='plan_primary')
-    secondary=second_set.selectbox(tr('Set de 2','Two-piece set'),['any','Will','Focus','Energy','Guard','Blade','Endure','Nemesis','Shield','Revenge','Destroy','Tolerance'],format_func=lambda x:tr('Libre','Any') if x=='any' else x,key='plan_secondary')
+    primary, secondary = set_selectors('plan')
+    base = monster_selector('ui_plan_monster')
+    st.caption(tr('Choisissez un monstre pour inclure sa vitesse de base et le bonus Swift de 25 %. Runes +12 et plus, hors bâtiments et leader.',
+                  'Choose a monster to include its base speed and the 25% Swift bonus. Uses +12 or higher runes, excluding buildings and leader skills.'))
     speed_column,slot_column=st.columns(2)
-    speed=speed_column.number_input(tr('Vitesse minimale apportée par les runes','Minimum speed from runes'),min_value=0,max_value=400,step=1,key='plan_speed')
-    accuracy=0
+    if base:
+        speed = speed_column.number_input(tr('Vitesse totale minimale du monstre', 'Minimum total monster speed'),
+                                          0, 1000, step=1, key='plan_total_speed')
+    else:
+        speed = speed_column.number_input(tr('Vitesse minimale apportée par les runes','Minimum speed from runes'),
+                                          0, 400, step=1, key='plan_speed')
     slot2=slot_column.checkbox(tr('Principale SPD en slot 2','SPD main in slot 2'),value=True,key='plan_slot2')
-    signature=(st.session_state.import_hash,primary,secondary,speed,accuracy,slot2,tuple(sorted(locks)))
-    if st.button(tr('Rechercher le build','Search build'),type='primary'):
+    signature=(st.session_state.import_hash,primary,secondary,slot2,tuple(sorted(locks)),speed)
+    cached=st.session_state.get('_build_result')
+    # Changing monster can change both the target type and the fastest build.
+    refresh = cached and cached[0][:-1] == signature[:-1] and cached[2] != base
+    if st.button(tr('Rechercher le build','Search build'),type='primary') or refresh:
         st.session_state.pop('_build_result',None)
         with st.spinner(tr('Recherche…','Searching…')):
             try:
                 # Retain the fastest feasible set even when it misses the requested minimum.
-                build=constrained_build(runes.data_set,primary,None if secondary=='any' else secondary,0,accuracy,locks,slot2)
+                build=constrained_build(runes.data_set,primary,secondary,locked=locks,slot2_speed=slot2,base_speed=base)
             except SearchLimit as error:
                 st.warning(str(error))
             else:
-                st.session_state['_build_result']=(signature,build)
+                st.session_state['_build_result']=(signature,build,base)
     cached=st.session_state.get('_build_result')
     if cached and cached[0] != signature:
         st.info(tr('Les critères ou les verrous ont changé. Relancez la recherche pour actualiser le build.', 'Criteria or locks changed. Run the search again to update the build.'))
@@ -174,12 +192,16 @@ with build_tab:
         if build.empty:
             st.info(tr('Aucun build ne correspond à vos critères parmi les runes non protégées.', 'No build satisfies these criteria and locks.'))
         else:
-            current = int(build.spd.sum())
+            offset = speed_breakdown(base, build)
+            current = offset + int(build.spd.sum())
+            prefix = '' if base else '+'
             if current < speed:
                 missing = speed - current
-                st.warning(tr(f'Maximum actuel +{current} SPD · il manque {missing} SPD pour atteindre +{speed}.',
-                              f'Current maximum +{current} SPD · {missing} SPD short of +{speed}.'))
-            else:
+                st.warning(tr(f'Maximum actuel {prefix}{current} SPD · il manque {missing} SPD pour atteindre {prefix}{speed}.',
+                              f'Current maximum {prefix}{current} SPD · {missing} SPD short of {prefix}{speed}.'))
+            elif base and speed:
+                st.success(tr(f'Objectif de {speed} SPD atteint.', f'Target of {speed} SPD reached.'))
+            elif not base:
                 st.success(f"SPD +{current} · ACC +{build.acc.sum():g}%")
             st.subheader(tr('Simuler le meulage de ce build', 'Simulate grinds for this build'))
             st.caption(tr('Scénario indépendant du plan général, limité aux six runes choisies. Les jets sont aléatoires.',
@@ -199,13 +221,14 @@ with build_tab:
                 st.info(tr('Aucune meule SPD du stock ne peut améliorer ce build.',
                            'No speed grinds in stock can improve this build.'))
             simulation, reserved = simulate_speed(runes, items, build, excluded, budget)
-            ceiling = int(simulation.projected_spd.sum())
+            ceiling = offset + int(simulation.projected_spd.sum())
             score_delta = plan_impacts(runes, reserved).score_delta.sum()
             a,b,c = st.columns(3)
-            a.metric(tr('Vitesse actuelle', 'Current speed'), f'+{current} SPD',
-                     delta=tr(f'Cible +{speed}', f'Target +{speed}') if speed else tr('Sans minimum', 'No minimum'),
+            a.metric(tr('Gain maximal', 'Maximum gain') if base else tr('Vitesse actuelle', 'Current speed'),
+                     f'+{ceiling-current if base else current} SPD',
+                     delta=tr(f'Cible {prefix}{speed}', f'Target {prefix}{speed}') if speed else tr('Sans minimum', 'No minimum'),
                      delta_color='off', delta_arrow='off')
-            b.metric(tr('Meilleurs jets', 'Best rolls'), f'+{ceiling} SPD', f'+{ceiling-current} SPD')
+            b.metric(tr('Meilleurs jets', 'Best rolls'), f'{prefix}{ceiling} SPD', None if base else f'+{ceiling-current} SPD')
             c.metric(tr('Score runes projeté', 'Projected rune score'), f'{int(st.session_state.score + score_delta)} pts',
                      f'{score_delta:+g} pts' if score_delta else tr('Inchangé', 'Unchanged'),
                      delta_color='off' if not score_delta else 'normal', delta_arrow='up' if score_delta else 'off')
@@ -227,7 +250,13 @@ with build_tab:
                 for row in simulation.itertuples()])
             columns = ['Set','Slot',tr('Équipée sur','Equipped on'),'SPD',projection,grind_label,'ACC (%)']
             selectable_runes(build_table[columns], build.id_rune, 'ui_build_rune', height='content')
-            st.download_button(tr('Télécharger le build Excel','Download Excel build'),export_workbook({'Build':build_table}),'build.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',on_click='ignore',icon='📥')
+            sheets = {'Build': build_table}
+            if base:
+                sheets[tr('Vitesse','Speed')] = pd.DataFrame([{
+                    'Base': base, 'Runes': current-offset, 'Swift': offset-base, 'Total': current,
+                    tr('Meilleurs jets','Best rolls'): ceiling, tr('Cible','Target'): speed
+                }])
+            st.download_button(tr('Télécharger le build Excel','Download Excel build'),export_workbook(sheets),'build.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',on_click='ignore',icon='📥')
             with st.expander(tr('Examiner les runes du build','Inspect build runes'), expanded=True):
                 rune_card(runes, build.id_rune, 'ui_build_rune', reserved.groupby('id_rune').max_gain.sum().to_dict(),
                           gain_label=tr('Gain du plan (points)','Plan gain (points)'), plan=reserved)

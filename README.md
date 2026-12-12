@@ -16,7 +16,7 @@ python -m streamlit run scoring_runage.py
 
 Sans `API_SQL`, les imports et les analyses fonctionnent en mémoire. **Explorer la démo** ouvre un compte fictif équipé, construit à partir de `examples/demo.json`. La démo et son fichier téléchargeable restent hors sauvegarde, même lorsqu’une base est configurée. Un nouvel import réussi remplace les données de la session. Un échec conserve l’analyse précédente.
 
-Pour essayer le planificateur, ouvrez **Trouver un build** depuis la vue générale puis lancez la recherche avec les critères de la démo. Le build atteint +212 SPD. Les trois meules Swift peuvent porter le total à +215 SPD, sans garantie de jet. Le [guide de planification](docs/accounts-and-planning.md#priorités-et-simulations) décrit les objectifs, le stock et le suivi des tâches.
+Pour essayer le planificateur, ouvrez **Trouver un build** depuis la vue générale. La démo donne +212 SPD avec les runes seules. Choisissez **Lyra** pour inclure sa vitesse de base et le bonus Swift. Elle atteint 337 SPD, ou 340 avec trois jets maximaux. Le [guide de planification](docs/accounts-and-planning.md#priorités-et-simulations) décrit les objectifs, le stock et le suivi des tâches.
 
 ## Historique et déploiement
 

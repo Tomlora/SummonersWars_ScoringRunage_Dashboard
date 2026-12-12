@@ -65,8 +65,8 @@ Référence : [authentification OIDC native de Streamlit](https://docs.streamlit
   Le plan réserve des quantités entières, sans réutiliser une
   meule sur plusieurs runes, et respecte les sets, qualités et runes antiques. Il
   privilégie par défaut le gain d'efficience maximal, puis les meules ordinaires en cas d'égalité
-  avec une meule universelle. Cette allocation gloutonne ne garantit pas l'optimum
-  global. Une seule tentative par statistique est planifiée ; le jet réel peut être
+  avec une meule universelle. Une autre répartition peut donner un meilleur résultat.
+  Une seule tentative par statistique est planifiée. Le jet réel peut être
   inférieur au maximum, voire n'apporter aucun gain. Aucun objet n'est consommé dans
   le jeu. Les gemmes et réappraisals ne sont pas simulés dans ce plan.
 - **Fiche de rune** : l'image conserve la principale et l'innée. À côté figurent
@@ -75,12 +75,19 @@ Référence : [authentification OIDC native de Streamlit](https://docs.streamlit
   à statistiques actuelles, sans gemmes ni montée de niveau et indépendamment du
   stock. Les meilleurs jets existants sont conservés, y compris s'ils dépassent
   le maximum épique. Les limites antiques sont appliquées aux runes antiques.
-- **Build sur critères** : choisir les sets et la SPD minimale apportée
-  par les runes de niveau ≥12. Les valeurs sont celles du JSON, principales et
-  innées comprises. Elles excluent la base du monstre, les bonus de set (y compris
-  Focus), bâtiments et leader. La recherche maximise la SPD parmi les builds
-  admissibles. Si sa limite de 100 000 états est atteinte, elle le signale sans
-  conclure qu'aucun build n'existe. Restreindre le set secondaire réduit la recherche.
+- **Trouver un build** et **Meilleure vitesse** utilisent les runes +12 et plus,
+  principales et innées comprises. « Libre » retire la contrainte du set de quatre
+  ou de deux pièces. Les runes protégées restent exclues.
+  En choisissant un monstre ou en saisissant sa vitesse de base, vous recherchez
+  la meilleure vitesse totale, bonus Swift compris. Sans monstre, la recherche
+  et son seuil portent sur la vitesse des runes seules. Les deux seuils sont
+  indépendants. Les bâtiments et le leader ne sont pas inclus.
+- Dans **Builds**, le tableau **Statistiques du monstre** indique la base à son
+  niveau actuel, les valeurs fixes, les pourcentages, les bonus de sets actifs et
+  les totaux. Les pourcentages de PV, d’ATQ et de DEF s’appliquent à la base.
+  Avec 1 500 ATQ de base et +184 %, le total atteint 4 260 ATQ. Une rune qui
+  apporte aussi +160 ATQ fixes porte ce total à 4 420. Une base absente de
+  l’export laisse le total vide. Les artéfacts et les effets de combat sont exclus.
 - **Préférences** : enregistrer pour conserver filtres, colonnes, critères et verrous
   sur le compte importé, après fermeture du navigateur. Les filtres nommés sont
   également persistants. Les actions/priorités utilisent des codes indépendants de
@@ -149,7 +156,7 @@ Dans **Plan de meulage**, la priorité est appliquée avant la réservation.
 - **Score runes** évalue les combinaisons par rune avec le coefficient du set.
   Les combinaisons qui franchissent un palier sont classées par points de score
   par meule, puis par gain de score. Une combinaison est réservée en entier
-  ou écartée. La méthode gloutonne ne garantit pas l’optimum global.
+  ou écartée. Le plan ne teste pas toutes les répartitions possibles du stock.
 
 Dans **Trouver un build**, en cas de vitesse insuffisante, le meilleur build
 compatible avec les autres contraintes reste affiché. La simulation réserve
@@ -157,6 +164,18 @@ uniquement des meules SPD sur ces six identifiants. Il est possible de réduire
 le nombre de tentatives ou d’écarter certaines runes du meulage sans changer
 le build. Chaque scénario repart du stock importé. Les gains sont des maxima
 avec les meilleurs jets. Aucun objet du jeu n’est modifié.
+
+Dans la démo, choisissez **Lyra** et demandez 340 SPD. Ses 100 SPD de base,
+les 212 SPD des runes et les 25 SPD de Swift donnent 337 SPD. Il manque 3 SPD,
+que les trois meules peuvent apporter avec les meilleurs jets. Sur **Orionis**,
+Swift ajoute 25,75 SPD pour une base de 103. La fiche arrondit le gain à 26 et
+affiche 341 SPD avant meulage. L’export Excel reprend ce calcul.
+
+Dans les tableaux avec **Filtrer par**, sélectionnez les critères voulus.
+Vous pouvez par exemple sélectionner Swift ou Violent dans la liste des sets
+et indiquer 110 comme efficience minimale. Les bornes sont incluses. Laissez
+un champ vide pour ignorer cette limite. **Tout effacer** rétablit les lignes
+de départ. **Mode avancé** donne accès aux groupes de conditions « et » et « ou ».
 
 Depuis une fiche du plan, **Préparer la tâche** préremplit un objectif sur
 le total de chaque sous-statistique, par exemple `SPD >= 35, HP% >= 15`.
