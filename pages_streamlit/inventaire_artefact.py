@@ -1,6 +1,6 @@
 
 import streamlit as st
-from fonctions.visualisation import filter_dataframe, load_pygwalker
+from fonctions.visualisation import filter_dataframe, filter_labels, load_pygwalker
 from streamlit_extras.colored_header import colored_header
 import pandas as pd
 from fonctions.export import export_excel
@@ -143,9 +143,9 @@ def inventaire_arte():
         data_inventaire.drop(['totalsub_x', 'totalsub_y'], axis=1, inplace=True)
         
     data_inventaire.drop(['index'], axis=1, inplace=True)   
-    df_filter = filter_dataframe(data_inventaire)
+    df_filter = filter_dataframe(data_inventaire, key='artifact_inventory')
 
-    st.dataframe(df_filter.sort_values('efficience', ascending=False))
+    st.dataframe(df_filter.sort_values('efficience', ascending=False), column_config=filter_labels(df_filter.columns))
     
     data_xlsx = export_excel(df_filter.sort_values('efficience', ascending=False), 'Id_Artefacts', 'Artefacts')
 
@@ -203,7 +203,7 @@ def inventaire_arte():
         
         df_filter2 = filter_dataframe(data_inventaire_final, key='filtrer_data')
                 
-        st.dataframe(df_filter2.sort_values('efficience', ascending=False))
+        st.dataframe(df_filter2.sort_values('efficience', ascending=False), column_config=filter_labels(df_filter2.columns))
         data_xlsx2 = export_excel(df_filter2.sort_values('efficience', ascending=False), 'Id_Artefacts', 'Artefacts')
                 
         st.download_button('Télécharger la data (Excel)', data_xlsx2, file_name=f'artefacts_details {st.session_state["pseudo"]}.xlsx',

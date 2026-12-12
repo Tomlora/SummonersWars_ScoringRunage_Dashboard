@@ -61,8 +61,11 @@ def rune_speed(data):
     return result
 
 
-def fastest_build(data, primary, secondary=None, slot2_speed=True):
-    """Exact six-slot search. One Intangible may fill one missing set piece."""
+def fastest_build(data, primary, secondary=None, slot2_speed=True, *, base_speed=0):
+    """Maximise displayed speed, returning the six rows and their rune-only SPD."""
+    from itertools import combinations
+    from fonctions.monster_stats import set_size, swift_bonus
+
     columns = ['id_rune', 'rune_set', 'spd', 'main_type', 'main_value']
     empty = pd.DataFrame(columns=columns, index=pd.Index([], name='rune_slot'))
     if data.empty:
@@ -73,45 +76,67 @@ def fastest_build(data, primary, secondary=None, slot2_speed=True):
     candidates['spd'] += pd.to_numeric(candidates['main_value'], errors='coerce').fillna(0).where(candidates['main_type'].isin([8, 'SPD']), 0)
     if slot2_speed:
         candidates = candidates[(candidates['rune_slot'].astype(int) != 2) | candidates['main_type'].isin([8, 'SPD'])]
-    from itertools import combinations, product
-    four_piece = {'Fatal', 'Swift', 'Rage', 'Despair', 'Vampire', 'Violent'}
-    by_slot = {}
-    for slot in range(1, 7):
-        rows = candidates[candidates.rune_slot.astype(int).eq(slot)].sort_values(['spd', 'id_rune'], ascending=[False, True]).drop_duplicates('rune_set')
-        by_slot[slot] = {r['rune_set']: r for r in rows.to_dict('records')}
+    candidates = candidates.sort_values(['spd', 'id_rune'], ascending=[False, True])
+    candidates = candidates.drop_duplicates(['rune_slot', 'rune_set'])
+    required = {}
+    if primary:
+        required[primary] = 4
+    if secondary:
+        required[secondary] = required.get(secondary, 0) + 2
+
+    # Process one set at a time. Even with both selectors free there are only
+    # 64 occupied-slot masks, instead of a product of all six slot catalogues.
+    groups = {}
+    for name, group in candidates.groupby('rune_set', sort=False, observed=True):
+        rows = group[['rune_slot', *columns]].to_dict('records')
+        limit = 1 if name == 'Intangible' else len(rows)
+        groups[name] = [
+            (sum(1 << (int(r['rune_slot']) - 1) for r in subset), sum(r['spd'] for r in subset), subset)
+            for size in range(limit, -1, -1) for subset in combinations(rows, size)
+        ]
+    if not required.keys() <= groups.keys():
+        return empty, None
+
+    # Try no substitution, then each useful completion by one Intangible.
+    targets = [None]
+    if 'Intangible' in groups:
+        targets.extend(required)
+        if base_speed and 'Swift' in groups and 'Swift' not in required:
+            targets.append('Swift')
     best = None
-    def consider(rows):
-        nonlocal best
-        if any(row is None for row in rows): return
-        sets = [row['rune_set'] for row in rows]
-        if sets.count('Intangible') > 1: return
-        counts = {name: sets.count(name) for name in set(sets) if name != 'Intangible'}
-        eligible = [name for name, n in counts.items() if n % (4 if name in four_piece else 2) == (3 if name in four_piece else 1)]
-        completed = eligible[0] if sets.count('Intangible') == 1 and len(eligible) == 1 else None
-        required = 6 if primary == secondary else 4
-        if counts.get(primary, 0) + int(completed == primary) < required: return
-        if secondary and secondary != primary and counts.get(secondary,0) + int(completed == secondary) < 2: return
-        total = sum(row['spd'] for row in rows)
-        if best is None or total > best[0]: best = total, rows
-    slots = set(range(1, 7))
-    required = 6 if primary == secondary else 4
-    # Enumerate primary slot partitions, then only the best rune per set/slot.
-    # At most two unrestricted slots remain, independent of inventory size.
-    for size in (required, required - 1):
-        for primary_slots in combinations(sorted(slots), size):
-            core = [by_slot[slot].get(primary) for slot in primary_slots]
-            if any(row is None for row in core): continue
-            remaining = sorted(slots - set(primary_slots))
-            wild_slots = remaining if size < required else [None]
-            for wild_slot in wild_slots:
-                chosen = core + ([by_slot[wild_slot].get('Intangible')] if wild_slot else [])
-                if any(row is None for row in chosen): continue
-                other_slots = [slot for slot in remaining if slot != wild_slot]
-                options = [list(by_slot[slot].values()) for slot in other_slots]
-                for others in product(*options): consider(chosen + list(others))
-    if best is None: return empty, None
-    score, rows = best
-    return pd.DataFrame(rows).set_index('rune_slot').sort_index()[columns], int(score)
+    for target in targets:
+        states = {0: (0, ())}
+        for name in sorted(groups, key=lambda n: n not in required):
+            updated = {}
+            for mask, speed, rows in groups[name]:
+                count = len(rows)
+                if target and name == 'Intangible' and not count:
+                    continue
+                if target and name != 'Intangible':
+                    # A second set missing one piece makes the substitution ambiguous.
+                    if ((count + 1) % set_size(name) == 0) != (name == target):
+                        continue
+                count += int(name == target)
+                if count < required.get(name, 0):
+                    continue
+                if name == 'Swift' and count >= 4:
+                    speed += swift_bonus(base_speed)
+                for used, (score, selected) in states.items():
+                    if mask & used:
+                        continue
+                    key = mask | used
+                    # Preserve the earlier set (required sets first) on equal speed.
+                    if key not in updated or score + speed >= updated[key][0]:
+                        updated[key] = (score + speed, selected + rows)
+            states = updated
+            if not states:
+                break
+        if 63 in states and (best is None or states[63][0] > best[0]):
+            best = states[63]
+    if best is None:
+        return empty, None
+    result = pd.DataFrame(best[1]).set_index('rune_slot').sort_index()[columns]
+    return result, int(result.spd.sum())
 
 
 def select_snapshots(data, score, mode='latest', identity='id'):

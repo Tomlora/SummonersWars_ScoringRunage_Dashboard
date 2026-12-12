@@ -12,6 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from fonctions.gestion_bdd import lire_bdd
 from fonctions.import_service import validate_export, analyse_export, persist_analysis, publish_analysis, InvalidExport
 from fonctions.visuel import css, page_header
+from fonctions.demo import demo_export, demo_reference
 
 css()
 language = st.radio('Langue / Language', ['Français','English'], key='translations_selected', horizontal=True)
@@ -26,11 +27,18 @@ if st.session_state.get('_deleted_report'):
 with st.expander(tr('Comment obtenir le JSON ?', 'How do I get the JSON?')):
     st.markdown(tr('Exportez votre compte avec [SW Exporter](https://github.com/Xzandro/sw-exporter), puis déposez le fichier JSON ci-dessous. Vérifiez le compte dans l’aperçu avant de lancer l’analyse.', 'Export your account with [SW Exporter](https://github.com/Xzandro/sw-exporter), then upload the JSON below. Check the account preview before analysing.'))
     st.caption(tr('Le fichier sert à calculer vos statistiques. La sauvegarde de l’historique est optionnelle. La visibilité d’un nouveau compte est privée.', 'The file is used to calculate your statistics. Saving history is optional. New accounts are private.'))
-    demo = Path('examples/demo.json').read_bytes()
+    demo = json.dumps(demo_export(), ensure_ascii=False).encode('utf-8')
     st.download_button(tr('Télécharger un exemple fictif', 'Download a fictional example'), demo, file_name='sw-demo.json', mime='application/json', on_click='ignore')
+    preview_demo = st.checkbox(tr('Prévisualiser le compte fictif', 'Preview sample account'), key='demo_mode')
 
 uploaded = st.file_uploader(tr('Export JSON', 'JSON export'), type=['json'], key='upload_file')
-use_demo = st.checkbox(tr('Essayer avec le compte fictif', 'Try the fictional account'), key='demo_mode')
+explore = False
+if uploaded is None and not preview_demo:
+    left, right = st.columns([1, 2], vertical_alignment='center')
+    explore = left.button(tr('Explorer la démo', 'Explore demo'), key='explore_demo', icon=':material/play_arrow:', width='stretch')
+    right.caption(tr('24 runes · 2 monstres · 4 artéfacts · 6 meules · aucune sauvegarde',
+                     '24 runes · 2 monsters · 4 artifacts · 6 grinds · no saving'))
+use_demo = explore or (preview_demo and uploaded is None)
 if environ.get('API_SQL') and not use_demo:
     from fonctions.community import community_counts
     try:
@@ -44,7 +52,7 @@ if environ.get('API_SQL') and not use_demo:
             f':orange[{nb_score}] {st.session_state.langue["scores"]}'
         )
 raw = demo if use_demo else uploaded.getvalue() if uploaded is not None else None
-if st.session_state.get('analysis_ready'):
+if st.session_state.get('analysis_ready') and not explore:
     st.success(tr('Dernière analyse disponible : ', 'Last analysis available: ') + st.session_state.pseudo)
     if st.button(tr('Ouvrir les résultats', 'Open results'), type='primary'):
         st.switch_page('pages_streamlit/general.py')
@@ -60,6 +68,7 @@ if raw is not None:
         st.error(str(error))
         st.info(tr('Choisissez un export SW Exporter complet. Votre dernière analyse reste disponible.', 'Choose a complete SW Exporter export. Your last successful analysis remains available.'))
         st.stop()
+    use_demo = use_demo or data.get('_scoring_demo') is True
     rune_count = len(data['runes']) + sum(len(u['runes']) for u in data['unit_list'])
     artifact_count = len(data['artifacts']) + sum(len(u['artifacts']) for u in data['unit_list'])
     a,b,c = st.columns(3)
@@ -74,7 +83,7 @@ if raw is not None:
         st.info(tr('L’analyse locale reste disponible. Pour enregistrer, connectez-vous et demandez à l’administrateur de rattacher ce compte à votre identité.', 'Local analysis is available. To save, sign in and ask the administrator to link this account to your identity.'))
     if not configured:
         st.caption(tr('Mode local : l’analyse fonctionne sans base de données.', 'Local mode: analysis works without a database.'))
-    if st.button(tr('Analyser ce fichier', 'Analyse this file'), key='upload_submit', type='primary'):
+    if explore or st.button(tr('Analyser ce fichier', 'Analyse this file'), key='upload_submit', type='primary'):
         with st.status(tr('Analyse en cours…', 'Analysing…'), expanded=True) as status:
             stage = tr('Chargement des noms de monstres', 'Loading monster names')
             def report(message):
@@ -85,7 +94,7 @@ if raw is not None:
                 status.write(message)
             try:
                 # Names are reference data, independent of saving or account authentication.
-                reference = lire_bdd('sw_ref_monsters').T if configured and not use_demo else pd.DataFrame()
+                reference = demo_reference() if use_demo else (lire_bdd('sw_ref_monsters').T if configured else pd.DataFrame())
                 result = analyse_export(data, reference, progress=report)
                 if save and configured and not use_demo:
                     report(tr('Sauvegarde de l’historique', 'Saving history'))
@@ -105,6 +114,10 @@ if raw is not None:
                     notice = tr('Analyse locale, sans enregistrement.', 'Local analysis, not saved.')
                 report(tr('Affichage des résultats', 'Displaying results'))
                 publish_analysis(st.session_state, result, metadata)
+                if explore:
+                    st.session_state['_open_overview'] = True
+                if use_demo:
+                    st.session_state.setdefault('plan_speed', 215)
                 st.session_state.import_notice = notice
                 if save and configured and not use_demo:
                     st.cache_data.clear()

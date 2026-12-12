@@ -12,6 +12,18 @@
 .sw-section-header h2 { font-size:1.35rem; padding:0; }
 [data-testid="stMetric"] { border:1px solid var(--sw-border); border-radius:.75rem; padding:.8rem 1rem; background:var(--sw-surface); }
 [data-testid="stMetricValue"] { font-variant-numeric:tabular-nums; }
+@media (min-width: 900px) {
+  [data-testid="stMainBlockContainer"] { padding: 4.5rem clamp(2rem,4vw,4.5rem) 3rem; }
+  .sw-page-header { padding: .95rem 1.25rem; margin-bottom: .35rem; }
+  .sw-page-header .sw-page-header__title { padding:0; font-size:1.75rem; letter-spacing:-.03em; }
+  .sw-page-header .sw-page-header__icon { font-size:1.7rem; }
+  .sw-page-header .sw-page-header__subtitle { margin:.25rem 0 0; }
+  [data-testid="stMetric"] { padding:.65rem .85rem; }
+  [data-testid="stMetricValue"] { font-size:clamp(1.3rem,2.1vw,1.9rem); }
+  [data-testid="stMetricLabel"] p { font-weight:500; color:var(--sw-muted); }
+  [data-testid="stMain"] h1 { font-size:1.8rem; letter-spacing:-.03em; padding:.25rem 0; }
+  [data-testid="stMain"] h3 { font-size:1.35rem; padding:.2rem 0; }
+}
 @media (max-width:640px) {
  .sw-page-header { padding:1rem; }
  .sw-page-header__icon { display:none; }

@@ -31,9 +31,18 @@ def stats_runage():
             return
         top = st.number_input(tr('Nombre de runes','Number of runes'), 1, len(data), min(50,len(data)))
         shown = data.head(top).reset_index()
-        st.plotly_chart(apply_plotly_theme(px.line(shown, y=['efficiency','efficiency_max_hero','efficiency_max_lgd'])),width='stretch')
+        names = {'efficiency': tr('Actuelle', 'Current'),
+                 'efficiency_max_hero': tr('Max. héroïque', 'Hero maximum'),
+                 'efficiency_max_lgd': tr('Max. légendaire', 'Legendary maximum')}
+        chart = shown[list(names)].rename(columns=names)
+        chart.index = range(1, len(chart) + 1)
+        fig = px.line(chart, y=list(names.values()), labels={
+            'index': tr('Rang', 'Rank'), 'value': tr('Efficience (%)', 'Efficiency (%)'), 'variable': ''},
+            markers=len(chart) <= 15)
+        fig.update_layout(legend_title_text='')
+        st.plotly_chart(apply_plotly_theme(fig),width='stretch')
         st.caption(tr('Les courbes suivent les mêmes runes, triées par efficience actuelle. Le potentiel est théorique.','Curves follow the same runes, sorted by current efficiency. Potential is theoretical.'))
-        st.dataframe(shown,width='stretch',hide_index=True)
+        st.dataframe(shown.rename(columns=names),width='stretch',hide_index=True)
     elif view == 'Top 10':
         from fonctions.analysis import best_substats
         maxima = best_substats(substat_table(data, runes.property)).reset_index()

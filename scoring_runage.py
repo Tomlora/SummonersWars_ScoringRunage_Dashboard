@@ -15,9 +15,9 @@ if st.session_state.get('id_joueur') is not None:
     except AccessDenied:
         st.session_state.clear()
         st.warning('Accès au compte retiré / Account access revoked.')
-if 'translations_selected' in st.session_state:
-    st.session_state.translations_selected = st.session_state.translations_selected
-english=st.session_state.get('translations_selected')=='English'
+# Keep the language across pages, including when the import radio has never rendered.
+st.session_state.translations_selected = st.session_state.get('translations_selected', 'Français')
+english = st.session_state.translations_selected == 'English'
 def tr(fr,en): return en if english else fr
 st.session_state.langue=json.loads(Path('langue/en.json' if english else 'langue/fr.json').read_text(encoding='utf-8'))
 st.session_state.category_selected=list(coef_set)
@@ -41,7 +41,8 @@ if ready:
     for key in list(st.session_state):
         if key.startswith((*PREFIXES, 'ui_', 'evol_')):
             st.session_state[key]=st.session_state[key]
-def page(file,fr,en,icon): return st.Page('pages_streamlit/'+file+'.py',title=tr(fr,en),icon=icon)
+def page(file,fr,en,icon):
+    return st.Page('pages_streamlit/'+file+'.py',title=tr(fr,en),icon=icon, default=file=='upload')
 pages={tr('Accueil','Home'):[page('upload','Importer un JSON','Import JSON','📁'),page('update','Nouveautés','Updates','🔈')]}
 if ready:
     pages[tr('Mon compte','My account')]=[page('general','Vue générale','Overview','📚')]
@@ -60,4 +61,18 @@ if ready:
 pages[tr('Calculateurs','Calculators')]=[page('calculator','Efficience des runes','Rune efficiency','🔢'),page('calculator_arte','Efficience des artéfacts','Artifact efficiency','💎'),page('dmg_add','Dégâts additionnels','Additional damage','💥'),page('use_arte','Utilisation des artéfacts','Artifact usage','🧠')]
 from fonctions.appearance import appearance_menu
 appearance_menu()
-st.navigation(pages,position='sidebar',expanded=True).run()
+if ready:
+    # Promote the original pages, keeping their routes, access checks and widget state.
+    # Only destinations available for this account are eligible.
+    available = {p.url_path: (group, p) for group, links in pages.items() for p in links if p.url_path}
+    st.session_state['_shortcut_labels'] = {
+        path: f'{group} · {p.title}' for path, (group, p) in available.items()
+    }
+    pins = [available[path][1] for path in preferences['shortcuts'] if path in available]
+    if pins:
+        rest = {group: [p for p in links if p not in pins] for group, links in pages.items()}
+        pages = {tr('Raccourcis', 'Shortcuts'): pins, **{k:v for k,v in rest.items() if v}}
+navigation = st.navigation(pages,position='sidebar',expanded=True)
+if ready and st.session_state.pop('_open_overview', False):
+    st.switch_page('pages_streamlit/general.py')
+navigation.run()
