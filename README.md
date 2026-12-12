@@ -14,7 +14,9 @@ python -m pip install -r requirements.txt
 python -m streamlit run scoring_runage.py
 ```
 
-Sans `API_SQL`, les imports et les analyses fonctionnent en mémoire. La page d’import propose un compte fictif (`examples/demo.json`) qui n’est jamais sauvegardé, même lorsqu’une base est configurée. Un nouvel import réussi remplace les données de la session ; un échec conserve l’analyse précédente. Les favoris de filtres sont conservés pendant la session.
+Sans `API_SQL`, les imports et les analyses fonctionnent en mémoire. **Explorer la démo** ouvre un compte fictif équipé, construit à partir de `examples/demo.json`. La démo et son fichier téléchargeable restent hors sauvegarde, même lorsqu’une base est configurée. Un nouvel import réussi remplace les données de la session. Un échec conserve l’analyse précédente.
+
+Pour essayer le planificateur, ouvrez **Trouver un build** depuis la vue générale puis lancez la recherche avec les critères de la démo. Le build atteint +212 SPD. Les trois meules Swift peuvent porter le total à +215 SPD, sans garantie de jet. Le [guide de planification](docs/accounts-and-planning.md#priorités-et-simulations) décrit les objectifs, le stock et le suivi des tâches.
 
 ## Historique et déploiement
 
@@ -29,7 +31,7 @@ Le rôle applicatif doit pouvoir lire/écrire les tables du schéma. La créatio
 
 La version de calcul `2026.10-v2` corrige les paliers incomplets, les statistiques absentes et les combinaisons de vitesse. Les anciens relevés ne sont pas recalculés : les comparer peut révéler une rupture de méthode. Une combinaison impossible est enregistrée comme valeur manquante. Les exports indiquent l’identifiant exact des runes ; les moyennes des Top N utilisent les runes disponibles, sans compléter artificiellement par des zéros.
 
-Le gain potentiel des recommandations est un maximum théorique. Les opportunités avec stock tiennent compte du set, de la qualité et des meules antiques ; elles ne garantissent pas le résultat aléatoire d’une meule. Le stock est partagé entre les recommandations, sans allocation simultanée. La recherche de vitesse inclut les valeurs actuelles principales/innées et une rune Intangible au maximum ; une Intangible ambiguë ne complète aucun set. Les bonus de bâtiment/leader sont hors du total des runes.
+Le gain potentiel des recommandations est un maximum théorique. Optimisation évalue chaque rune séparément. Planification réserve chaque meule une seule fois dans chaque scénario, en tenant compte du set, de la qualité et des meules antiques. La recherche de vitesse inclut les valeurs actuelles principales et innées, avec une rune Intangible au maximum. Une Intangible ambiguë ne complète aucun set. Les bonus de bâtiment et de leader sont hors du total des runes.
 
 Les classements distinguent dernier relevé et record personnel pour les scores, et conservent la date du score retenu. Le score Com2us global est la somme des scores du relevé ; les moyennes par set restent disponibles. Les paramètres de visibilité sont appliqués à partir des identifiants de compte/guilde.
 

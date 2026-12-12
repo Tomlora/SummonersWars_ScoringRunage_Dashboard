@@ -7,7 +7,10 @@ import pandas as pd
 import streamlit as st
 
 from fonctions.runes import CRAFT_TYPE_MAP, COM2US_QUALITY_MAP
-from fonctions.visuel import css, page_header, section_header
+from fonctions.visuel import css, section_header
+from fonctions.analysis import rune_speed
+from fonctions.planning import next_tier
+from fonctions.rune_card import selectable_runes
 
 
 css()
@@ -136,8 +139,10 @@ def _recommendation_dataframe(data_class: Any) -> pd.DataFrame:
     view["Set"] = _series(source, ["rune_set", "Set rune", "Set"], default="—").astype(str)
     view["Slot"] = _series(source, ["rune_slot", "Slot"], default=0, numeric=True).astype(int)
     view["Équipée sur"] = _series(source, ["rune_equiped", "Equipé", "Équipée sur"], default="Inventaire")
-    view["Équipée sur"] = view["Équipée sur"].replace({0: "Inventaire", "0": "Inventaire", "Inventory": "Inventaire"}).astype(str)
+    view["Équipée sur"] = view["Équipée sur"].astype(str).replace({"0": "Inventaire", "Inventory": "Inventaire"})
     view["is_equipped"] = view["Équipée sur"].ne("Inventaire")
+    if st.session_state.get("translations_selected") == "English":
+        view["Équipée sur"] = view["Équipée sur"].replace("Inventaire", "Inventory")
     view["Efficience"] = _series(source, ["efficiency", "Efficience"], numeric=True).round(2)
     view["Potentiel"] = _series(
         source,
@@ -182,7 +187,11 @@ def _recommendation_dataframe(data_class: Any) -> pd.DataFrame:
         opportunities = grind_opportunities(data_class, data_class.data_json.get('rune_craft_item_list', []))
         data_class._stock_opportunities = opportunities
     view = view.join(opportunities)
-    return view.sort_values(["Gain potentiel", "SPD"], ascending=[False, False])
+    data = data_class.data.reindex(view.index)
+    view["SPD totale"] = rune_speed(data) + data.main_value.where(data.main_type.isin([8, 'SPD']), 0)
+    view["Palier"] = view["Efficience"].map(next_tier).astype("Int64")
+    view["Écart"] = (view["Palier"] - view["Efficience"]).round(2)
+    return view.sort_values(["Gain avec stock (max)", "Gain potentiel", "SPD"], ascending=False)
 
 
 
@@ -290,16 +299,6 @@ def _render_advanced(data_class: Any) -> None:
 
 
 def optimisation_page() -> None:
-    page_header(
-        _tr("Optimisation des runes", "Rune optimisation"),
-        _tr(
-            "Identifiez les améliorations utiles sans recalculer toute la page à chaque interaction.",
-            "Find useful upgrades without recalculating the whole page on every interaction.",
-        ),
-        icon="🔍",
-        eyebrow=_tr("Runages", "Runes"),
-    )
-
     if not st.session_state.get("submitted", False):
         st.switch_page("pages_streamlit/upload.py")
         return
@@ -307,29 +306,16 @@ def optimisation_page() -> None:
     data_class = st.session_state.data_rune
     ready = _analysis_ready(data_class)
 
-    action1, action2 = st.columns([4, 1])
-    with action1:
-        st.info(
-            _tr(
-                "L'analyse est lancée uniquement sur demande puis réutilisée pendant toute la session.",
-                "Analysis runs only on request and is then reused throughout the session.",
-            ),
-            icon="⚙️",
-        )
-    with action2:
-        button_label = _tr("Recalculer", "Recalculate") if ready else _tr("Lancer l'analyse", "Run analysis")
-        if st.button(button_label, type="primary", width="stretch"):
-            _run_analysis(data_class)
-            st.rerun()
+    title, action = st.columns([3, 1], vertical_alignment="center")
+    title.subheader(_tr("Optimisation des runes", "Rune optimisation"))
+    button_label = _tr("Recalculer", "Recalculate") if ready else _tr("Lancer l'analyse", "Run analysis")
+    if action.button(button_label, type="secondary" if ready else "primary", width="stretch"):
+        _run_analysis(data_class)
+        st.rerun()
 
     if not ready:
-        st.empty()
-        st.caption(
-            _tr(
-                "Aucun calcul lourd n'est effectué tant que vous ne lancez pas l'analyse.",
-                "No heavy calculation is performed until you start the analysis.",
-            )
-        )
+        st.info(_tr("Calculez les améliorations possibles, les meules disponibles et la distance au prochain palier. Le résultat reste disponible pendant la session.",
+                    "Calculate potential upgrades, available grinds and distances to the next tier. Results stay available for the session."))
         return
 
     view = _recommendation_dataframe(data_class)
@@ -358,7 +344,7 @@ def optimisation_page() -> None:
     else:
         _render_recommendations(view)
 
-    st.caption("Made by Tomlora 😎")
+
 
 
 SUBSTATS = ["HP", "HP%", "ATQ", "ATQ%", "DEF", "DEF%", "SPD", "CRIT", "DCC", "RES", "ACC"]
@@ -467,29 +453,20 @@ def _render_recommendations(view: pd.DataFrame) -> None:
     from fonctions.workspace import active_locks
     view=view.loc[~view.index.isin(active_locks())].copy()
     tr = _tr
-    section_header(
-        tr("À améliorer", "Upgrade recommendations"),
-        tr(
-            "Filtrez les runes selon leur potentiel, l’action recommandée et leurs sous-statistiques.",
-            "Filter runes by potential, recommended action and substats.",
-        ),
-    )
     data_class = st.session_state.data_rune
-    high = 'high'
-
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric(tr("Runes analysées", "Runes analysed"), f"{len(view):,}".replace(",", " "))
-    k2.metric(tr("Priorité haute", "High priority"), int((view["Priorité"] == high).sum()))
-    mean_gain = float(view["Gain potentiel"].mean()) if not view.empty else 0.0
-    k3.metric(tr("Gain moyen", "Average gain"), f"+{mean_gain:.1f} pts")
-    k4.metric(tr("Runes équipées", "Equipped runes"), int(view["is_equipped"].sum()))
-
-    st.caption(tr("Priorité : faible <5, moyenne <10, haute ≥10 points de gain théorique. Le gain avec stock est un maximum pour les meules seules, évalué rune par rune ; les ressources sont partagées et les tirages restent aléatoires.", "Priority: low <5, medium <10, high ≥10 theoretical gain points. Inventory gain is a maximum for grinds only, evaluated one rune at a time; resources are shared and rolls remain random."))
-    preset_tools()
+    near_label = tr("À 3 pts d’un palier", "Within 3 pts of a tier")
+    stock_label = tr("Meules en stock", "Available grinds")
+    available, close, detail = st.columns(3)
+    with_stock = available.toggle(stock_label, key='optimisation_filter_stock')
+    near = close.toggle(near_label, key='optimisation_filter_near',
+                        help=tr("Écart au prochain palier d’efficience de 100, 110 ou 120 %. Le franchissement dépend des jets.",
+                                "Distance to the next 100, 110 or 120% efficiency tier. Crossing depends on rolls."))
+    detailed = detail.toggle(tr('Vue détaillée', 'Detailed view'), key='optimisation_show_details')
     selected_stats: list[str] = []
     minimums: dict[str, int] = {}
-    display_mode = tr("Total", "Total")
-    with st.expander(tr("Filtres et colonnes", "Filters and columns"), expanded=True):
+    display_mode = "total"
+    with st.expander(tr("Filtres et colonnes", "Filters and columns")):
+        preset_tools()
         available_sets=set(view['Set'].dropna())
         for key, options in [('optimisation_filter_sets',available_sets),('optimisation_displayed_substats',set(SUBSTATS))]:
             if key in st.session_state:
@@ -611,33 +588,61 @@ def _render_recommendations(view: pd.DataFrame) -> None:
     for stat, minimum in minimums.items():
         filtered = filtered[filtered[f"{stat}__total"] >= minimum]
 
-    limit = st.select_slider(
-        tr("Nombre de lignes", "Rows displayed"),
-        options=[50, 100, 200, 400],
-        value=200,
-        key="optimisation_display_limit",
-    )
-    page_count = max(1, (len(filtered) + limit - 1) // limit)
-    st.session_state['optimisation_page'] = min(int(st.session_state.get('optimisation_page', 1)), page_count)
-    page = st.number_input("Page", 1, page_count, key="optimisation_page")
+    active = [*sets, *map(action_label, actions)]
+    if priority != 'all':
+        active.append(priority_label(priority))
+    if equipped:
+        active.append(tr('Équipées', 'Equipped'))
+    if min_gain:
+        active.append(tr('Gain', 'Gain') + f' ≥ {min_gain:g}')
+    active.extend(f'{name} ≥ {n}' for name, n in minimums.items())
+    if with_stock:
+        active.append(stock_label)
+        filtered = filtered[filtered["Gain avec stock (max)"] > 0]
+    if near:
+        active.append(near_label)
+        filtered = filtered[filtered["Écart"] <= 3].sort_values("Écart", kind="stable")
+    limit, page = 200, 1
+    if len(filtered) > 50:
+        size, position = st.columns([3,1])
+        limit = size.select_slider(tr("Nombre de lignes", "Rows displayed"),
+                                   options=[50,100,200,400], value=200, key="optimisation_display_limit")
+        page_count = (len(filtered) + limit - 1) // limit
+        if page_count > 1:
+            st.session_state['optimisation_page'] = min(int(st.session_state.get('optimisation_page',1)),page_count)
+            page = position.number_input("Page", 1, page_count, key="optimisation_page")
     filtered=filtered.copy()
     filtered['Action']=filtered['Action'].map(action_label)
     filtered['Priorité']=filtered['Priorité'].map(priority_label)
     shown = filtered.iloc[(page-1)*limit:page*limit]
     if filtered.empty:
-        st.info(tr("Aucune rune ne correspond aux filtres. Réduisez le gain minimum ou réinitialisez les filtres.", "No runes match. Lower the minimum gain or reset the filters."))
-    st.caption(
-        tr(
-            f"{len(filtered)} recommandation(s) · {len(shown)} affichée(s)",
-            f"{len(filtered)} recommendation(s) · {len(shown)} displayed",
-        )
-    )
+        if with_stock and not (view["Gain avec stock (max)"] > 0).any():
+            st.info(tr("Aucune meule compatible en stock. Désactivez le filtre de stock pour voir le potentiel théorique.",
+                       "No compatible grinds in stock. Disable the stock filter to see theoretical potential."))
+        else:
+            st.info(tr("Aucune rune ne correspond aux filtres. Réduisez le gain minimum ou réinitialisez les filtres.", "No runes match. Lower the minimum gain or reset the filters."))
+        return
+    summary = tr(f'{len(filtered)} sur {len(view)} runes', f'{len(filtered)} of {len(view)} runes')
+    st.caption(' · '.join([summary, *active, tr('Sélectionnez une ligne pour voir la fiche.',
+                                               'Select a row to inspect the rune.')]))
 
     columns = ["Id rune", "Priorité", "Set", "Slot", "Équipée sur", "Action", "Efficience", "Potentiel", "Gain potentiel", "Gain avec stock (max)", "Meules disponibles", "Meules à obtenir"]
-    columns.extend(selected_stats or ["SPD"])
+    columns.extend(dict.fromkeys(["SPD", *(selected_stats or [])]))
+    columns.extend(["SPD totale", "Palier", "Écart"])
     columns.append("Recommandation")
     config: dict[str, Any] = {
-        "Slot": st.column_config.NumberColumn("Slot", format="%d", width="small"),
+        "Slot": st.column_config.NumberColumn("Slot", format="%d", width=55),
+        "Set": st.column_config.TextColumn("Set", width=90),
+        "Équipée sur": st.column_config.TextColumn(tr("Équipée sur", "Equipped on"), width=120),
+        "Action": st.column_config.TextColumn("Action", width=145),
+        "Gain avec stock (max)": st.column_config.NumberColumn(
+            tr("Gain avec stock", "Stock gain"), format="+%.2f", width=130,
+            help=tr("Maximum par rune en points d’efficience, avant réservation du stock partagé.",
+                    "Maximum efficiency points for this rune before shared stock is allocated.")),
+        "SPD totale": st.column_config.NumberColumn(tr("SPD totale", "Total SPD"), format="%d",
+                help=tr("Principale, innée et secondaire avec meule.", "Main, innate and secondary SPD including grind.")),
+        "Palier": st.column_config.NumberColumn(tr("Palier", "Tier"), format="%d %%", width=80),
+        "Écart": st.column_config.NumberColumn(tr("Écart", "Gap"), format="%.2f", width=75),
         "Efficience": st.column_config.NumberColumn(tr("Efficience (%)", "Efficiency (%)"), format="%.2f"),
         "Potentiel": st.column_config.NumberColumn(tr("Potentiel (%)", "Potential (%)"), format="%.2f"),
         "Gain potentiel": st.column_config.ProgressColumn(
@@ -647,7 +652,7 @@ def _render_recommendations(view: pd.DataFrame) -> None:
             max_value=max(max_gain, 1.0),
         ),
     }
-    if display_mode == tr("Total", "Total"):
+    if display_mode == "total":
         for stat in set(selected_stats or ["SPD"]):
             config[stat] = st.column_config.NumberColumn(
                 stat,
@@ -657,16 +662,31 @@ def _render_recommendations(view: pd.DataFrame) -> None:
     else:
         for stat in selected_stats:
             config[stat] = st.column_config.TextColumn(stat, width="small")
-    st.dataframe(
-        shown.loc[:, columns],
-        width="stretch",
-        height=620,
-        hide_index=True,
-        column_config=config,
-    )
-    if not filtered.empty:
-        rune_details(data_class, filtered)
-    export_frame = filtered.loc[:, [column for column in columns if column in filtered.columns]].copy()
+    secondary = tr("SPD secondaire", "Secondary SPD")
+    if "SPD" in selected_stats and display_mode == "with_grind":
+        config["SPD"] = st.column_config.TextColumn(secondary)
+    else:
+        config["SPD"] = st.column_config.NumberColumn(secondary, format="%d")
+    compact = ["Set", "Slot", "Équipée sur", "Action", "Gain avec stock (max)", "Palier", "Écart"]
+    # Stock only models grinds. Never attribute a grind gain to a gem or reappraisal.
+    if not detailed and not actions:
+        shown = shown.copy()
+        match = shown["Gain avec stock (max)"] > 0
+        shown.loc[match, "Action"] = tr("Meuler ", "Grind ") + shown.loc[match, "Meules disponibles"]
+    selectable_runes(shown[columns if detailed else compact], shown["Id rune"], 'ui_optimisation_rune',
+                     height=min(396, 38 + 35 * len(shown)), column_config=config)
+    st.caption(tr("Gains individuels en points d’efficience, avec les meilleurs jets. Planification répartit les meules sans les compter deux fois.",
+                  "Per-rune efficiency points with best rolls. Planning allocates shared grinds only once."))
+    rune_details(data_class, filtered)
+    with st.expander(tr("Bilan de l’analyse", "Analysis summary")):
+        k1, k2, k3, k4 = st.columns(4)
+        k1.metric(tr("Runes analysées", "Runes analysed"), len(view))
+        k2.metric(tr("Priorité haute", "High priority"), int((view["Priorité"] == "high").sum()))
+        k3.metric(tr("Gain moyen", "Average gain"), f"+{view['Gain potentiel'].mean():.1f} pts")
+        k4.metric(tr("Runes équipées", "Equipped runes"), int(view["is_equipped"].sum()))
+        st.caption(tr("Priorité selon le potentiel théorique · faible sous 5 points, moyenne dès 5, haute dès 10.",
+                      "Priority by theoretical potential · low below 5 points, medium from 5, high from 10."))
+    export_frame = filtered[columns].rename(columns={"SPD":secondary,"SPD totale":tr("SPD totale","Total SPD")}).copy()
     st.download_button(tr("Exporter les recommandations filtrées (Excel)", "Export filtered recommendations (Excel)"), _recommendations_workbook(export_frame), file_name="optimisation_runes.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", on_click="ignore", key="optimisation_export_filtered")
 
 def _wide_substats(data_class: Any, frame: pd.DataFrame) -> pd.DataFrame:
@@ -894,10 +914,11 @@ def preset_tools():
                 st.rerun()
 
 def rune_details(data_class, filtered):
-    with st.expander(_tr("Fiche d’une rune", "Rune details")):
+    with st.expander(_tr("Fiche d’une rune", "Rune details"), expanded=True):
         from fonctions.rune_card import rune_card
         rune_card(data_class, filtered['Id rune'], 'ui_optimisation_rune',
-                  dict(zip(filtered['Id rune'].astype(int),filtered['Gain potentiel'])))
+                  dict(zip(filtered['Id rune'].astype(int),filtered['Gain avec stock (max)'])),
+                  gain_label=_tr('Stock max. (pts)', 'Stock max. (pts)'))
 
 
 if __name__ == "__main__":

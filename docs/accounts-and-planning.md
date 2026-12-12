@@ -64,7 +64,7 @@ Référence : [authentification OIDC native de Streamlit](https://docs.streamlit
   dans un deuxième onglet. Les en-têtes sont figés et les tableaux sont filtrables.
   Le plan réserve des quantités entières, sans réutiliser une
   meule sur plusieurs runes, et respecte les sets, qualités et runes antiques. Il
-  privilégie le gain d'efficience maximal, puis les meules ordinaires en cas d'égalité
+  privilégie par défaut le gain d'efficience maximal, puis les meules ordinaires en cas d'égalité
   avec une meule universelle. Cette allocation gloutonne ne garantit pas l'optimum
   global. Une seule tentative par statistique est planifiée ; le jet réel peut être
   inférieur au maximum, voire n'apporter aucun gain. Aucun objet n'est consommé dans
@@ -125,6 +125,50 @@ Référence : [authentification OIDC native de Streamlit](https://docs.streamlit
 - Les libellés des parcours ci-dessus sont disponibles en français et anglais.
   Les scores sont des points ; les efficiences sont des pourcentages et leurs
   gains des points d'efficience. Une valeur indisponible n'est pas assimilée à zéro.
+
+## Priorités et simulations
+
+Dans **Vue générale**, les écarts reprennent la comparaison disponible à l’import.
+Le bouton **Calculer mes priorités** propose jusqu’à trois runes non protégées.
+Il répartit les meules du compte par gain d’efficience puis additionne les gains
+par rune. Les filtres du plan détaillé restent indépendants. **Raccourcis**
+permet de déplacer jusqu’à trois pages accessibles en tête du menu. Les choix
+sont conservés avec les préférences du compte ou dans la session locale.
+
+Dans **Optimisation**, les gains avec stock sont individuels et ne doivent pas
+être additionnés. Le filtre de proximité retient les runes à trois points
+d’efficience ou moins du prochain palier de 100, 110 ou 120 %. Une ligne cochée
+ouvre la fiche par identifiant, même après un tri. Le mode détaillé et le
+fichier Excel distinguent la SPD secondaire et le total de la rune.
+
+Dans **Plan de meulage**, la priorité est appliquée avant la réservation.
+
+- **Efficience** privilégie le gain individuel le plus élevé.
+- **Vitesse** réserve uniquement des meules SPD et affiche le gain cumulé
+  sur les runes concernées, qui ne constituent pas forcément un build.
+- **Score runes** évalue les combinaisons par rune avec le coefficient du set.
+  Les combinaisons qui franchissent un palier sont classées par points de score
+  par meule, puis par gain de score. Une combinaison est réservée en entier
+  ou écartée. La méthode gloutonne ne garantit pas l’optimum global.
+
+Dans **Trouver un build**, en cas de vitesse insuffisante, le meilleur build
+compatible avec les autres contraintes reste affiché. La simulation réserve
+uniquement des meules SPD sur ces six identifiants. Il est possible de réduire
+le nombre de tentatives ou d’écarter certaines runes du meulage sans changer
+le build. Chaque scénario repart du stock importé. Les gains sont des maxima
+avec les meilleurs jets. Aucun objet du jeu n’est modifié.
+
+Depuis une fiche du plan, **Préparer la tâche** préremplit un objectif sur
+le total de chaque sous-statistique, par exemple `SPD >= 35, HP% >= 15`.
+Confirmer en enregistrant la ligne. Au prochain import du compte sauvegardé,
+le suivi distingue objectifs atteints, encore à faire et runes absentes.
+**Changements entre imports** applique les cibles ouvertes aux deux relevés.
+Seuls les objectifs suivant ce format sont évalués automatiquement. Les notes
+libres restent manuelles. La clôture est toujours à confirmer par le joueur.
+
+Dans **Améliorations**, une rune ou un artéfact supérieur respecte tous les
+seuils et en dépasse au moins un. Les égalités sont affichées séparément.
+L’innée d’une rune est facultative et participe à la comparaison si sélectionnée.
 
 ## Conservation et suppression
 
