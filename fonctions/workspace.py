@@ -13,11 +13,15 @@ DDL = '''CREATE TABLE IF NOT EXISTS sw_workspace (
 
 
 def settings(value=None):
-    result = {'version':1, 'filters':{}, 'presets':{}, 'locked_runes':[], 'locked_monsters':[], 'locked_builds':[]}
+    result = {'version':1, 'filters':{}, 'presets':{}, 'locked_runes':[], 'locked_monsters':[], 'locked_builds':[], 'shortcuts':[]}
     if value is None:
         return result
     if not isinstance(value, dict) or value.get('version') != 1:
         raise ValueError('Format de préférences incompatible / Incompatible preferences')
+    shortcuts = value.get('shortcuts', [])
+    if not isinstance(shortcuts, list) or len(shortcuts) > 3 or not all(isinstance(s, str) and len(s) <= 64 for s in shortcuts):
+        raise ValueError('Raccourcis invalides / Invalid shortcuts')
+    result['shortcuts'] = list(dict.fromkeys(shortcuts))
     for key in ('locked_runes','locked_monsters','locked_builds'):
         items = value.get(key, [])
         if not isinstance(items,list) or any(type(v) is not int or v <= 0 or v > 2**63-1 for v in items):
@@ -31,10 +35,12 @@ def settings(value=None):
                'optimisation_substat_display_mode':{'total','with_grind'},
                'optimisation_display_limit':{50,100,200,400},
                'plan_sort':{'gain','slot','set'},
+               'plan_objective':{'efficiency','speed','score'},
                'plan_primary':{'Swift','Violent','Despair','Fatal','Rage','Vampire'},
                'plan_secondary':{'any','Will','Focus','Energy','Guard','Blade','Endure','Nemesis','Shield','Revenge','Destroy','Tolerance'}}
         lists={'optimisation_filter_sets','optimisation_filter_actions','optimisation_displayed_substats','optimisation_filtered_substats','plan_sets'}
-        booleans={'optimisation_filter_equipped','optimisation_show_substats','plan_slot2'}
+        booleans={'optimisation_filter_equipped','optimisation_show_substats','plan_slot2',
+                  'optimisation_filter_stock','optimisation_filter_near','optimisation_show_details'}
         result={}
         for k,v in filters.items():
             if k in enums:

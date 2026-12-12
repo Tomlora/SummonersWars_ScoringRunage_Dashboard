@@ -3,7 +3,7 @@ require_saved_page()
 import pandas as pd
 import streamlit as st
 from fonctions.journey import tr
-from fonctions.tasks import load_tasks, save_tasks
+from fonctions.tasks import load_tasks, save_tasks, current_statuses, task_label
 from fonctions.export import export_excel
 from fonctions.rune_card import rune_card
 from fonctions.rune_visual import rune_label, rune_identity, stat_text, substats
@@ -12,6 +12,18 @@ css()
 page_header(tr('Mes tâches','My tasks'),tr('Préparez les modifications à effectuer dans le jeu.','Prepare the changes to make in game.'),icon='📋')
 runes=st.session_state.data_rune
 notes=load_tasks(st.session_state.id_joueur)
+statuses = current_statuses(notes, runes)
+if statuses:
+    reached = list(statuses.values()).count('reached')
+    st.info(tr(f'{reached} objectif(s) atteint(s) sur {len(statuses)} vérifiés. Cochez Terminé pour confirmer.',
+               f'{reached} of {len(statuses)} targets met. Check Done to confirm.'))
+    with st.expander(tr('Suivi des objectifs de meulage', 'Grind targets')):
+        st.dataframe(pd.DataFrame([
+            {'Rune': rune_label(runes, rid) if status != 'missing' else f'#{rid}',
+             tr('Cible', 'Target'): notes.loc[rid, 'stat_objectif'],
+             tr('État', 'Status'): task_label(status)}
+            for rid, status in statuses.items()
+        ]), hide_index=True, width='stretch')
 data=runes.data[['rune_set','rune_slot','rune_equiped','level','efficiency']].copy()
 data.index.name='id_rune'
 data['main_stat']=[stat_text(runes,row.main_type,row.main_value) for _,row in runes.data.iterrows()]
@@ -20,9 +32,22 @@ data['rune_equiped']=data.rune_equiped.replace({0:tr('Inventaire','Inventory'),'
 for key,default in [('notes',''),('stat_to_replace',''),('stat_objectif',''),('fait',False)]:
     data[key]=notes[key].reindex(data.index).fillna(default)
 focus=st.session_state.get('ui_task_rune')
+draft = st.session_state.get('_plan_task')
+if draft and draft[0] == focus and focus in data.index:
+    previous = data.loc[focus, 'stat_objectif']
+    if previous:
+        st.caption(tr('Cible enregistrée', 'Saved target') + ' · ' + previous)
+    data.loc[focus, 'stat_objectif'] = draft[1]
+    data.loc[focus, 'fait'] = False
+    st.info(tr('Cible proposée par le plan. Vérifiez la ligne puis enregistrez pour appliquer la modification.',
+               'Suggested target from the plan. Review the row and save to apply the change.'))
+    if st.button(tr('Annuler la proposition', 'Discard proposal')):
+        st.session_state.pop('_plan_task', None)
+        st.rerun()
 if focus is not None:
     st.info(tr('Rune sélectionnée : ','Selected rune: ')+rune_label(runes,focus))
     if st.button(tr('Afficher toutes les runes','Show all runes')):
+        st.session_state.pop('_plan_task', None)
         st.session_state.pop('ui_task_rune',None)
         st.rerun()
     data=data[data.index==focus]
@@ -33,6 +58,8 @@ if query:
 only=st.checkbox(tr('Uniquement mes tâches','Only my tasks'),key='ui_task_only')
 if only:
     data=data[data.fait|data.notes.ne('')|data.stat_to_replace.ne('')|data.stat_objectif.ne('')]
+if statuses:
+    data['tracking'] = [task_label(statuses.get(i)) for i in data.index]
 with st.expander(tr('Filtres avancés sur les statistiques','Advanced stat filters')):
     if st.toggle(tr('Activer les filtres avancés','Enable advanced filters'),key='ui_task_advanced'):
         from fonctions.visualisation import filter_dataframe
@@ -59,7 +86,8 @@ else:
     data=data.iloc[(page-1)*size:page*size]
     st.caption(tr('Enregistrez vos modifications avant de changer les filtres. Les tâches masquées sont conservées.','Save changes before changing filters. Hidden tasks are kept.'))
     with st.form('rune_tasks'):
-        edited=st.data_editor(data,width='stretch',height='content',hide_index=True,disabled=['rune_set','rune_slot','rune_equiped','level','efficiency','main_stat','substats'],column_config={
+        edited=st.data_editor(data,width='stretch',height='content',hide_index=True,disabled=['rune_set','rune_slot','rune_equiped','level','efficiency','main_stat','substats','tracking'],column_config={
+            'tracking':tr('Suivi','Tracking'),
             '_index':st.column_config.NumberColumn(tr('ID rune','Rune ID'),format='%d',disabled=True),
             'rune_set':'Set','rune_slot':'Slot','rune_equiped':tr('Monstre','Monster'),'level':tr('Niveau','Level'),
             'main_stat':tr('Principale','Main stat'),'substats':st.column_config.TextColumn(tr('Sous-statistiques','Substats'),width='large'),
@@ -69,7 +97,10 @@ else:
         save=st.form_submit_button(tr('Enregistrer les tâches affichées','Save displayed tasks'))
     if save:
         save_tasks(st.session_state.id_joueur,edited)
-        notes=load_tasks(st.session_state.id_joueur)
+        st.session_state.pop('_plan_task', None)
+        st.session_state['_tasks_saved'] = True
+        st.rerun()
+    if st.session_state.pop('_tasks_saved',False):
         st.success(tr('Tâches enregistrées.','Tasks saved.'))
     st.download_button(tr('Exporter les tâches affichées','Export displayed tasks'),export_excel(edited,'id_rune','Runes'),'rune-tasks.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',on_click='ignore')
     with st.expander(tr('Fiche d’une rune','Rune details')):

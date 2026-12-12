@@ -2,9 +2,9 @@ import json
 import streamlit as st
 import pandas as pd
 from fonctions.export import export_workbook
-from fonctions.visuel import page_header
 from fonctions.workspace import current_settings, save_current, settings, saved_builds, active_locks
-from fonctions.planning import grind_plan, constrained_build, SearchLimit
+from fonctions.planning import grind_plan, constrained_build, SearchLimit, plan_impacts, simulate_speed
+from fonctions.rune_card import rune_card, selectable_runes
 from fonctions.rune_visual import rune_label, rune_identity
 
 english=st.session_state.get('translations_selected')=='English'
@@ -18,7 +18,7 @@ def craft_labels(kind,code):
         tr('Qualité','Quality'):{4:tr('Héroïque','Hero'),5:tr('Légendaire','Legendary')}.get(code%100,str(code%100)),
     }
 
-page_header(tr('Planifier mes améliorations','Plan my upgrades'), tr('Choisissez vos runes, préparez vos améliorations et retrouvez le plan dans Excel.', 'Choose your runes, plan upgrades and take the plan with you in Excel.'), icon='🛠️')
+st.title(tr('Planification', 'Planning'))
 value=current_settings()
 runes=st.session_state.data_rune
 user_id=st.session_state.get('id_joueur')
@@ -39,9 +39,40 @@ with st.expander(tr('Protéger mes équipes','Protect my teams'),expanded=False)
 locks=active_locks()
 st.caption(tr(f'{len(locks)} runes protégées.', f'{len(locks)} protected runes.'))
 
-stock_tab,build_tab,prefs_tab=st.tabs([tr('Plan de meulage','Grind plan'),tr('Trouver un build','Build criteria'),tr('Préférences','Preferences')])
+tab_names = [tr('Plan de meulage','Grind plan'),tr('Trouver un build','Build criteria'),tr('Préférences','Preferences')]
+if st.session_state.pop('_open_build', False):
+    st.session_state['ui_planning_tab'] = tab_names[1]
+if st.session_state.get('ui_planning_tab') not in tab_names:
+    st.session_state.pop('ui_planning_tab', None)
+items = st.session_state.data_json['rune_craft_item_list']
+priority = st.session_state.get('_priority_id')
+overview = st.session_state.get('_overview_plan')
+if priority is not None and (not overview or overview[0] != (st.session_state.import_hash, tuple(sorted(locks)))
+                             or str(priority) not in overview[1]):
+    st.session_state.pop('_priority_id')
+    priority = None
+if priority is not None:
+    # Drill down without replacing saved plan filters or changing its allocation.
+    with st.container(border=True):
+        title, close = st.columns([3,1])
+        title.subheader(tr('Priorité de la vue générale', 'Overview priority'))
+        if close.button(tr('Fermer la fiche', 'Close details')):
+            st.session_state.pop('_priority_id')
+            st.rerun()
+        _, _, source = overview
+        rune_card(runes, [priority], 'ui_priority_rune', source.groupby('id_rune').max_gain.sum().to_dict(),
+                  gain_label=tr('Gain du plan (points)','Plan gain (points)'), plan=source)
+stock_tab,build_tab,prefs_tab = st.tabs(tab_names, key='ui_planning_tab', on_change='rerun')
 with stock_tab:
-    st.subheader(tr('Quelles runes voulez-vous améliorer ?', 'Which runes would you like to improve?'))
+    objectives = {'efficiency': tr('Efficience', 'Efficiency'), 'speed': tr('Vitesse', 'Speed'),
+                  'score': tr('Score runes', 'Rune score')}
+    objective = st.radio(tr('Priorité du plan', 'Plan priority'), list(objectives),
+                         format_func=objectives.get, horizontal=True, key='plan_objective')
+    if objective == 'score':
+        st.caption(tr('Priorité aux points de score par meule. Seules les combinaisons pouvant franchir un palier sont retenues.',
+                      'Prioritise score per grind. Only combinations that can cross a tier are included.'))
+    elif objective == 'speed':
+        st.caption(tr('Seules les meules de vitesse sont réservées.', 'Only speed grinds are reserved.'))
     with st.container(border=True):
         if 'plan_sets' in st.session_state:
             st.session_state.plan_sets=[s for s in st.session_state.plan_sets if s in set(runes.data.rune_set)]
@@ -51,15 +82,27 @@ with stock_tab:
         with slot_filter:
             slots=st.multiselect(tr('Emplacements (slots)','Rune slots'),list(range(1,7)),key='plan_slots',format_func=lambda n:f'Slot {n}',placeholder=tr('Tous les slots','All slots'))
         st.caption(tr('Sans sélection, tous les sets et slots sont inclus. Les runes protégées sont exclues.', 'Leave filters empty to include all sets and slots. Protected runes are excluded.'))
-    plan,remaining=grind_plan(runes,st.session_state.data_json['rune_craft_item_list'],locks,sets,slots)
+    plan,remaining=grind_plan(runes,items,locks,sets,slots,objective=objective)
     stock=pd.DataFrame([{**craft_labels(kind,code),tr('Restant','Remaining'):amount} for (kind,code),amount in sorted(remaining.items())])
     a,b,c=st.columns(3)
     a.metric(tr('Runes à améliorer','Runes to improve'),plan.id_rune.nunique())
     b.metric(tr('Meules réservées','Reserved grinds'),len(plan))
-    c.metric(tr('Gain total maximal (points d’efficience)','Maximum total efficiency points'),f'{plan.max_gain.sum():.2f}')
+    if objective == 'score':
+        impacts = plan_impacts(runes, plan)
+        c.metric(tr('Gain de score max.','Max score gain'), f'+{impacts.score_delta.sum():g} pts')
+    elif objective == 'speed':
+        c.metric(tr('Gain SPD cumulé','Total SPD gain'), f'+{(plan.max_grind-plan.current_grind).sum():g}')
+    else:
+        c.metric(tr('Efficience cumulée','Total efficiency gain'), f'+{plan.max_gain.sum():.2f} pts')
     st.caption(tr('Chaque meule du stock est réservée une seule fois. Les gains indiquent les meilleurs jets possibles.', 'Each grind in your stock is reserved only once. Gains assume the best possible rolls.'))
     if plan.empty:
-        st.info(tr('Aucune amélioration avec ces filtres et votre stock. Essayez d’autres slots ou sets, ou vérifiez les runes protégées.', 'No upgrades match these filters and your stock. Try other slots or sets, or check protected runes.'))
+        if not any(n > 0 and code % 100 in (4,5) for (_,code),n in remaining.items()):
+            st.info(tr('Aucune meule héroïque ou légendaire en stock.', 'No hero or legendary grinds in stock.'))
+        elif objective == 'score':
+            st.info(tr('Aucun palier atteignable avec cette sélection et ce stock.', 'No reachable tier with these filters and stock.'))
+        else:
+            st.info(tr('Aucune meule compatible. Vérifiez la priorité, les filtres et les protections.',
+                       'No matching grind. Check the priority, filters and locks.'))
     else:
         st.subheader(tr('Votre plan de meulage','Your grind plan'))
         order_column,detail_column=st.columns(2)
@@ -70,6 +113,7 @@ with stock_tab:
         shown=pd.DataFrame([{**rune_identity(runes,int(row.id_rune)),**craft_labels(row.craft_type,row.craft_type_id),
               tr('Meule actuelle','Current grind'):row.current_grind,
               tr('Meule maximale','Maximum grind'):row.max_grind,
+              tr('Cible totale', 'Target total'): row.target_total,
               tr('Gain max.','Max gain'):round(row.max_gain,2)} for row in plan.itertuples()])
         if shown['Slot'].isna().any():
             st.warning(tr('Certaines runes du plan ne peuvent pas être identifiées. Réimportez votre fichier pour actualiser leurs informations.', 'Some runes in this plan could not be identified. Import your file again to refresh their details.'))
@@ -78,14 +122,23 @@ with stock_tab:
         directions=[False,True] if order=='gain' else [True,False] if order=='slot' else [True,True,False]
         shown=shown.sort_values(keys,ascending=directions,kind='stable')
         compact=['Set','Slot',tr('Équipée sur','Equipped on'),'Stat',tr('Qualité','Quality'),tr('Meule actuelle','Current grind'),tr('Meule maximale','Maximum grind'),gain_column]
-        st.dataframe(shown if detailed else shown[compact],hide_index=True,width='stretch',height='content',
-                     column_config={gain_column:st.column_config.NumberColumn(format='%.2f')})
-        notes=tr('Le plan privilégie les gains d’efficience les plus élevés. Les résultats des meules sont aléatoires : les gains indiqués sont des maxima. Les gemmes sont exclues. Ce plan ne modifie rien dans le jeu et ne garantit pas la meilleure combinaison globale.', 'The plan prioritizes the highest efficiency gains. Grind rolls are random: displayed gains are maxima. Gems are excluded. This plan does not change anything in the game and does not guarantee a globally optimal allocation.')
-        st.download_button(tr('Télécharger le plan Excel','Download Excel plan'),export_workbook({tr('Plan','Plan'):shown,tr('Stock restant','Remaining stock'):stock,tr('À lire','Read me'):pd.DataFrame({tr('Informations','Information'):[notes]})}),
+        ordered_ids = plan.loc[shown.index,'id_rune']
+        selectable_runes(shown if detailed else shown[compact], ordered_ids, 'ui_plan_rune',
+                         height=min(440, 38 + 35 * len(shown)),
+                         column_config={gain_column:st.column_config.NumberColumn(format='%.2f')})
+        notes = objectives[objective] + ' · ' + tr(
+            'Allocation gloutonne selon la priorité choisie. Le tri modifie uniquement l’affichage. Les gains sont des maxima aléatoires, sans garantie d’optimum global. Les gemmes sont exclues. Aucune action dans le jeu.',
+            'Greedy allocation by selected priority. Sorting only affects the display. Gains assume best rolls and global optimality is not guaranteed. No gems or in-game changes.')
+        st.download_button(tr('Télécharger le plan Excel','Download Excel plan'),export_workbook({tr('Plan','Plan'):shown.assign(ID=ordered_ids),tr('Stock restant','Remaining stock'):stock,tr('À lire','Read me'):pd.DataFrame({tr('Informations','Information'):[notes]})}),
                            'plan-meulage.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',on_click='ignore',icon='📥')
         with st.expander(tr('Fiche d’une rune','Rune details'),expanded=True):
-            from fonctions.rune_card import rune_card
-            rune_card(runes,plan.loc[shown.index,'id_rune'],'ui_plan_rune',plan.groupby('id_rune').max_gain.sum().to_dict(),gain_label=tr('Gain du plan (points)','Plan gain (points)'))
+            rune_card(runes, ordered_ids, 'ui_plan_rune', plan.groupby('id_rune').max_gain.sum().to_dict(),
+                      gain_label=tr('Gain du plan (points)','Plan gain (points)'), plan=plan)
+            selected = st.session_state.get('ui_plan_rune')
+            if objective == 'score' and selected in impacts.index:
+                impact = impacts.loc[selected]
+                st.info(tr('Toutes les meules de cette rune réunies', 'All grinds for this rune combined') +
+                        f' · {impact.current:.2f} → {impact.projected:.2f} % · +{impact.score_delta:g} pts')
         with st.expander(tr('Comment lire ce plan ?','How to read this plan')):
             st.write(notes)
     if remaining:
@@ -107,7 +160,8 @@ with build_tab:
         st.session_state.pop('_build_result',None)
         with st.spinner(tr('Recherche…','Searching…')):
             try:
-                build=constrained_build(runes.data_set,primary,None if secondary=='any' else secondary,speed,accuracy,locks,slot2)
+                # Retain the fastest feasible set even when it misses the requested minimum.
+                build=constrained_build(runes.data_set,primary,None if secondary=='any' else secondary,0,accuracy,locks,slot2)
             except SearchLimit as error:
                 st.warning(str(error))
             else:
@@ -120,14 +174,63 @@ with build_tab:
         if build.empty:
             st.info(tr('Aucun build ne correspond à vos critères parmi les runes non protégées.', 'No build satisfies these criteria and locks.'))
         else:
-            import pandas as pd
-            build_table=pd.DataFrame([{**rune_identity(runes,row.id_rune),'SPD':row.spd,'ACC (%)':row.acc} for row in build.itertuples()])
-            st.dataframe(build_table,hide_index=True,width='stretch',height='content')
+            current = int(build.spd.sum())
+            if current < speed:
+                missing = speed - current
+                st.warning(tr(f'Maximum actuel +{current} SPD · il manque {missing} SPD pour atteindre +{speed}.',
+                              f'Current maximum +{current} SPD · {missing} SPD short of +{speed}.'))
+            else:
+                st.success(f"SPD +{current} · ACC +{build.acc.sum():g}%")
+            st.subheader(tr('Simuler le meulage de ce build', 'Simulate grinds for this build'))
+            st.caption(tr('Scénario indépendant du plan général, limité aux six runes choisies. Les jets sont aléatoires.',
+                          'Separate from the general plan. Only these six runes are considered. Rolls are random.'))
+            _, full_plan = simulate_speed(runes, items, build)
+            excluded, budget = [], None
+            if len(full_plan):
+                left, right = st.columns([1, 2])
+                # All possible reservations are selected for each new build.
+                suffix = '_'.join(map(str, build.id_rune))
+                budget = left.number_input(tr('Meules SPD à utiliser', 'Speed grinds to use'), 0, len(full_plan),
+                                           value=len(full_plan), key='sim_budget_' + suffix)
+                excluded = right.multiselect(tr('Écarter du meulage', 'Skip grinding'), list(map(int, build.id_rune)),
+                                             placeholder=tr('Aucune rune écartée', 'No runes excluded'),
+                                             format_func=lambda i: rune_label(runes, i), key='sim_skip_' + suffix)
+            else:
+                st.info(tr('Aucune meule SPD du stock ne peut améliorer ce build.',
+                           'No speed grinds in stock can improve this build.'))
+            simulation, reserved = simulate_speed(runes, items, build, excluded, budget)
+            ceiling = int(simulation.projected_spd.sum())
+            score_delta = plan_impacts(runes, reserved).score_delta.sum()
+            a,b,c = st.columns(3)
+            a.metric(tr('Vitesse actuelle', 'Current speed'), f'+{current} SPD',
+                     delta=tr(f'Cible +{speed}', f'Target +{speed}') if speed else tr('Sans minimum', 'No minimum'),
+                     delta_color='off', delta_arrow='off')
+            b.metric(tr('Meilleurs jets', 'Best rolls'), f'+{ceiling} SPD', f'+{ceiling-current} SPD')
+            c.metric(tr('Score runes projeté', 'Projected rune score'), f'{int(st.session_state.score + score_delta)} pts',
+                     f'{score_delta:+g} pts' if score_delta else tr('Inchangé', 'Unchanged'),
+                     delta_color='off' if not score_delta else 'normal', delta_arrow='up' if score_delta else 'off')
+            if current < speed:
+                if ceiling >= speed:
+                    st.info(tr('Objectif atteignable avec les meilleurs jets.', 'Best rolls can reach this target.'))
+                else:
+                    st.info(tr(f'Il manquerait encore {speed-ceiling} SPD sur ce build.',
+                               f'This build would still be {speed-ceiling} SPD short.'))
+            grind_label = tr('Meule réservée', 'Reserved grind')
+            projection = tr('SPD max.', 'Max SPD')
+            allocations = {}
+            for row in reserved.itertuples():
+                labels = craft_labels(row.craft_type, row.craft_type_id)
+                allocations[int(row.id_rune)] = f"{labels[tr('Qualité','Quality')]} · {labels[tr('Set de la meule','Grind set')]} · +{row.current_grind:g} → +{row.max_grind:g}"
+            build_table = pd.DataFrame([
+                {**rune_identity(runes,row.id_rune), 'SPD':row.spd, projection:row.projected_spd,
+                 grind_label:allocations.get(row.id_rune, '—'), 'ACC (%)':row.acc, 'ID':str(row.id_rune)}
+                for row in simulation.itertuples()])
+            columns = ['Set','Slot',tr('Équipée sur','Equipped on'),'SPD',projection,grind_label,'ACC (%)']
+            selectable_runes(build_table[columns], build.id_rune, 'ui_build_rune', height='content')
             st.download_button(tr('Télécharger le build Excel','Download Excel build'),export_workbook({'Build':build_table}),'build.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',on_click='ignore',icon='📥')
-            st.success(f"SPD +{build.spd.sum():g} · ACC +{build.acc.sum():g}%")
-            with st.expander(tr('Examiner les runes du build','Inspect build runes')):
-                from fonctions.rune_card import rune_card
-                rune_card(runes,build.id_rune,'ui_build_rune')
+            with st.expander(tr('Examiner les runes du build','Inspect build runes'), expanded=True):
+                rune_card(runes, build.id_rune, 'ui_build_rune', reserved.groupby('id_rune').max_gain.sum().to_dict(),
+                          gain_label=tr('Gain du plan (points)','Plan gain (points)'), plan=reserved)
 
 with prefs_tab:
     st.caption(tr('Retrouvez vos filtres et vos runes protégées lors de votre prochaine visite. En mode local, exportez vos préférences pour les réutiliser plus tard. Les objectifs se sauvegardent sur leurs pages respectives.', 'Save filters, columns, criteria and locks. Goals remain saved from their own pages. Without saved history, export preferences to restore them later.'))
