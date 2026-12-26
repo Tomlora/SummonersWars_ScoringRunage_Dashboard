@@ -3,7 +3,6 @@ import streamlit as st
 from fonctions.visualisation import filter_dataframe, filter_labels
 from fonctions.artefact import dataframe_replace_to_english
 import pandas as pd
-from streamlit_extras.colored_header import colored_header
 
 from fonctions.visuel import css
 from fonctions.widgets import selectbox
@@ -81,7 +80,7 @@ def grind_arte():
         
         fig.update_traces(textposition='inside', textinfo='percent+value+label')
             
-        st.plotly_chart(fig, use_container_width=True)   
+        st.plotly_chart(fig, width='stretch')
 
         
 
@@ -111,11 +110,7 @@ def grind_arte():
     
 
     
-    colored_header(
-            label=st.session_state.langue["value_max"],
-            description="",
-            color_name="blue-70",
-        )
+    st.subheader(st.session_state.langue["value_max"], divider='blue')
     
     
     df_filter = filter_dataframe(st.session_state.data_arte.df_max, key='artifact_max')

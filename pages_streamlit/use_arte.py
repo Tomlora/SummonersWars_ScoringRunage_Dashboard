@@ -122,7 +122,7 @@ with tab2:
         
     df_monster.replace({0: '/', 1: 'Faible', 2: 'Moyen', 3 : 'Elevé' }, inplace=True)
     
-    st.dataframe(df_monster, use_container_width=True)
+    st.dataframe(df_monster, width='stretch')
     
     
 

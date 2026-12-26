@@ -10,7 +10,6 @@ from fonctions.runes import Rune, CRAFT_TYPE_MAP, COM2US_QUALITY_MAP
 import plotly.io as pio
 pio.renderers.default = "notebook_connected"
 
-from streamlit_extras.colored_header import colored_header
 
 
 from fonctions.visuel import css
@@ -383,11 +382,7 @@ def optimisation_rune():
                        mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     
 
-    colored_header(
-            label=st.session_state.langue['analyse_poussee'],
-            description="",
-            color_name="blue-70",
-        )    
+    st.subheader(st.session_state.langue['analyse_poussee'], divider='blue')
     if st.checkbox(st.session_state.langue['construire_tcd']):
         vis_spec = r"""{"config":[{"config":{"defaultAggregated":true,"geoms":["auto"],"coordSystem":"generic","limit":-1,"timezoneDisplayOffset":0},
         "encodings":{"dimensions":

@@ -63,7 +63,7 @@ def box():
         
         # # st.dataframe(selected_players)
         
-        st.dataframe(tcd, use_container_width=True)
+        st.dataframe(tcd, width='stretch')
     except IndexError:
         st.warning('Guilde inexistante')
     

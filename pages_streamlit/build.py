@@ -122,7 +122,7 @@ def build():
             data_build_filter.insert(0, 'img', img, True)
         
         st.dataframe(data_build_filter, 
-                     use_container_width=True,
+                     width='stretch',
                      column_config={'img' : st.column_config.ImageColumn('Rune', help='Rune')})
 
 

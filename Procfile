@@ -1,1 +1,1 @@
-web: sh setup.sh && streamlit run scoring_runage.py
+web: python -m streamlit run server.py --server.port "$PORT"

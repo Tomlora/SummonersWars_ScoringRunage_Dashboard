@@ -1,6 +1,9 @@
 [server]
 headless = true
 port = 8501
+enableCORS = true
+enableXsrfProtection = true
+corsAllowedOrigins = ['https://scoringsw.eu']
 
 [client]
 # Same-window theme messages from our deployed site and local development only.
