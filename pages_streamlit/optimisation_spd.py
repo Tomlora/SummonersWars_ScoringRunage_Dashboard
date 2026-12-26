@@ -16,7 +16,8 @@ if not st.session_state.get('submitted'):
 st.title(tr('Meilleure vitesse', 'Best speed'))
 primary, secondary = set_selectors('ui_speed')
 base = monster_selector('ui_speed_monster', prefer_monster=True)
-slot2 = st.checkbox(tr('Principale SPD en slot 2', 'SPD main in slot 2'), True, key='ui_speed_slot2')
+st.session_state.setdefault('ui_speed_slot2', True)
+slot2 = st.checkbox(tr('Principale SPD en slot 2', 'SPD main in slot 2'), key='ui_speed_slot2')
 st.caption(tr('« Libre » autorise tous les sets. Les runes protégées, les bâtiments et le leader sont exclus.',
               '“Any” allows all sets. Locked runes, buildings and leader skills are excluded.'))
 

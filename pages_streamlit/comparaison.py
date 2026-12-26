@@ -59,7 +59,7 @@ def _render_scope(
         score=score_column,
         score_joueur=session_score_key,
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width='stretch')
 
 
 def _render_comparison_section(

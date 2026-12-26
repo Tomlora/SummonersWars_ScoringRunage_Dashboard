@@ -1,7 +1,6 @@
 
 import streamlit as st
 from fonctions.visualisation import filter_dataframe, filter_labels, load_pygwalker
-from streamlit_extras.colored_header import colored_header
 import pandas as pd
 from fonctions.export import export_excel
 from fonctions.artefact import dict_arte_effect_english, dataframe_replace_to_english
@@ -153,11 +152,7 @@ def inventaire_arte():
                            mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     
     
-    colored_header(
-            label=st.session_state.langue['detail'],
-            description="",
-            color_name="blue-70",
-        )
+    st.subheader(st.session_state.langue['detail'], divider='blue')
     
     check_detail_arte = st.checkbox(st.session_state.langue['show_detail'], value=False, key='detail_arte')
     
@@ -210,11 +205,7 @@ def inventaire_arte():
                                     mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         
 
-        colored_header(
-            label=st.session_state.langue['analyse_poussee'],
-            description="",
-            color_name="blue-70",
-        )
+        st.subheader(st.session_state.langue['analyse_poussee'], divider='blue')
         if st.checkbox(st.session_state.langue["construire_tcd"]): 
             vis_spec = r"""{"config":[{"config":{"defaultAggregated":true,"geoms":["auto"],"coordSystem":"generic","limit":-1,"timezoneDisplayOffset":0},
             "encodings":

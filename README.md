@@ -11,7 +11,7 @@ python -m venv .venv
 # Windows : .venv\Scripts\activate
 # Linux/macOS : source .venv/bin/activate
 python -m pip install -r requirements.txt
-python -m streamlit run scoring_runage.py
+python -m streamlit run server.py
 ```
 
 Sans `API_SQL`, les imports et les analyses fonctionnent en mémoire. **Explorer la démo** ouvre un compte fictif équipé, construit à partir de `examples/demo.json`. La démo et son fichier téléchargeable restent hors sauvegarde, même lorsqu’une base est configurée. Un nouvel import réussi remplace les données de la session. Un échec conserve l’analyse précédente.
@@ -19,6 +19,10 @@ Sans `API_SQL`, les imports et les analyses fonctionnent en mémoire. **Explorer
 Pour essayer le planificateur, ouvrez **Trouver un build** depuis la vue générale. La démo donne +212 SPD avec les runes seules. Choisissez **Lyra** pour inclure sa vitesse de base et le bonus Swift. Elle atteint 337 SPD, ou 340 avec trois jets maximaux. Le [guide de planification](docs/accounts-and-planning.md#priorités-et-simulations) décrit les objectifs, le stock et le suivi des tâches.
 
 ## Historique et déploiement
+
+Sur le PC Windows qui héberge le site, utiliser `run.bat` pour démarrer le tunnel Cloudflare et Streamlit. Si le tunnel fonctionne déjà, lancer uniquement la commande Streamlit ci-dessus depuis le dossier du projet. `server.py` filtre les chemins HTTP incompatibles avec Windows avant la recherche de fichiers et charge `scoring_runage.py`. Un lancement direct de ce dernier contourne le filtre.
+
+La configuration `.streamlit/config.toml` du projet active les protections CORS et XSRF et autorise `https://scoringsw.eu`. Pour un autre domaine, adapter `server.corsAllowedOrigins` et `client.allowedOrigins`. Le lanceur laisse intacte la configuration globale du compte Windows.
 
 `API_SQL` contient l’URL SQLAlchemy PostgreSQL de l’installation existante. Le schéma utilisé est `sw`. Ne pas mettre les identifiants dans Git. Les tables historiques et les référentiels `sw_ref_monsters`, `sw_ref_monsters_stats` et `sw_where2use` doivent déjà exister : ce dépôt ne contient pas un installateur de base complet.
 

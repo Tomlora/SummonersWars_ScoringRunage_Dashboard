@@ -57,6 +57,7 @@ def test_saved_pages(engine,export,monkeypatch):
                 at.selectbox(key='ui_ladder_kind').set_value(choice).run()
                 assert not at.exception,(choice,[e.message for e in at.exception])
         if page=='optimisation_spd':
+            assert at.checkbox(key='ui_speed_slot2').value
             assert 'Libre' in at.selectbox(key='ui_speed_primary').options
             assert 'Libre' in at.selectbox(key='ui_speed_secondary').options
             at.selectbox(key='ui_speed_primary').set_value('any').run()
@@ -71,6 +72,11 @@ def test_saved_pages(engine,export,monkeypatch):
             assert '337 SPD' in [m.value for m in at.metric]
             assert at.selectbox(key='ui_speed_rune').value in at.session_state['optimisation'][0].id_rune.tolist()
             assert at.image
+            at.checkbox(key='ui_speed_slot2').uncheck().run()
+            at.switch_page('pages_streamlit/general.py').run()
+            at.switch_page('pages_streamlit/optimisation_spd.py').run()
+            assert not at.exception
+            assert not at.checkbox(key='ui_speed_slot2').value
         if page=='objectif_arte':
             next(s for s in at.slider if s.label.endswith(' SOIN')).set_value(20).run()
             next(s for s in at.slider if s.label.endswith(' SPD')).set_value(45).run()
@@ -83,6 +89,13 @@ def test_saved_pages(engine,export,monkeypatch):
             assert next(s for s in at.slider if s.label.endswith(' SPD')).value==45
             assert not at.checkbox(key='SPD_HP').value
             assert at.checkbox(key='SOIN_HP').value
+    at.switch_page('pages_streamlit/timeline_summon.py').run()
+    assert not at.exception
+    assert any('Aucune invocation' in info.value for info in at.info)
+    at.segmented_control[0].set_value('5nat').run()
+    assert not at.exception
+    assert len(at.dataframe) == 2
+    assert 'Test monster' in at.get('iframe')[0].proto.srcdoc
     # A second same-day import is selectable and shows the changed rune.
     export['runes'][0]['sec_eff'][0][1]+=1
     persist_analysis(analyse_export(validate_export(export),reference),'05/10/2026')

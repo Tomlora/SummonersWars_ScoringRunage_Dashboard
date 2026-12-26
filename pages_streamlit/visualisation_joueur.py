@@ -147,7 +147,7 @@ def visu_page():
         with tab_stats:
             col1, _, col2 = st.columns([0.5, 0.1, 0.4]) 
             with col1:                     
-                st.dataframe(data_detail.pivot_table(values='Nombre', index='Set', columns='Palier', aggfunc='max').reindex(new_index), use_container_width=True)
+                st.dataframe(data_detail.pivot_table(values='Nombre', index='Set', columns='Palier', aggfunc='max').reindex(new_index), width='stretch')
             with col2:
                 st.metric('Score Rune', data_scoring['score_general'].max())
                 st.metric(f'Moyenne Guilde ({size_guilde} joueurs)', avg_score_guilde)
@@ -155,7 +155,7 @@ def visu_page():
             
             with st.expander('Details'):
                 try:
-                    st.dataframe(df_complet.loc[joueur_target, ['100', '110', '120']].drop('Total', axis=0), use_container_width=True)
+                    st.dataframe(df_complet.loc[joueur_target, ['100', '110', '120']].drop('Total', axis=0), width='stretch')
                 except KeyError:
                     st.warning('Pas de détails pour ce joueur')
             
